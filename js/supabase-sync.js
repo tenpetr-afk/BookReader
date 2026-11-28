@@ -1468,9 +1468,33 @@ export class SupabaseSync {
   }
 
   /**
+   * Zruší naplánované časovače synchronizace a vyprázdní čekající fronty v paměti (např. při odhlášení).
+   */
+  cancelPendingSync() {
+    if (this.progressDebounceTimer) {
+      clearTimeout(this.progressDebounceTimer);
+      this.progressDebounceTimer = null;
+    }
+    if (this.pendingProgress && typeof this.pendingProgress.clear === "function") {
+      this.pendingProgress.clear();
+    }
+    if (this.pendingBookmarks && typeof this.pendingBookmarks.clear === "function") {
+      this.pendingBookmarks.clear();
+    }
+    if (this._failedCoverPaths && typeof this._failedCoverPaths.clear === "function") {
+      this._failedCoverPaths.clear();
+    }
+    this._lastSyncTime = 0;
+  }
+
+  /**
    * Okamžité odeslání čekajícího postupu čtení (s podporou keepalive pro zavření / background)
    */
   async flushPendingProgress({ bookId = null, keepalive = false } = {}) {
+    if (!bookId && this.progressDebounceTimer) {
+      clearTimeout(this.progressDebounceTimer);
+      this.progressDebounceTimer = null;
+    }
     if (!this.canSync() || !supabase) return;
 
     if (this.pendingProgress && this.pendingProgress.size > 0) {

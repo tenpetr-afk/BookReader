@@ -5,6 +5,9 @@
  */
 
 import { supabase } from "./supabase-client.js?v=2.9.11";
+import { storage } from "./storage.js?v=2.9.11";
+
+export const ACTIVE_USER_ID_KEY = "lumina_active_user_id";
 
 // Zachycení počátečních URL parametrů na nejvyšší úrovni modulu dříve, než Supabase odstraní fragment/parametry
 const initialAuthUrl = typeof window !== "undefined"
@@ -42,9 +45,12 @@ let initResolved = false;
 let initialFlowHandled = false;
 let pendingPasswordSetupType = initialParams.type;
 let passwordSetupPending = false;
+let signOutInProgress = false;
+let activeUserGuardPromise = null;
 
 const authStateListeners = new Set();
 const passwordSetupListeners = new Set();
+const accountSwitchListeners = new Set();
 
 /**
  * Nastaví atribut data-auth-state na kořenovém elementu <html>.
@@ -173,8 +179,85 @@ export function onPasswordSetupRequired(callback) {
 }
 
 /**
+ * Přihlásí posluchače přepnutí uživatelského účtu (po vyčištění lokálních dat předchozího uživatele).
+ * @param {(prevUserId: string, nextUserId: string) => void | Promise<void>} callback
+ * @returns {() => void}
+ */
+export function onAccountSwitch(callback) {
+  if (typeof callback !== "function") return () => {};
+  accountSwitchListeners.add(callback);
+  return () => accountSwitchListeners.delete(callback);
+}
+
+/**
+ * Zajistí striktní izolaci lokálních dat mezi účty pomocí klíče lumina_active_user_id.
+ * Pokud se ID přihlášeného uživatele liší od předchozího uloženého ID, vymaže veškerá
+ * lokální data předchozího uživatele a resetuje aplikační stav dříve, než začne sync/načítání knihovny.
+ * @param {object|string|null} sessionOrUserId
+ * @returns {Promise<{ switched: boolean, previousUserId: string|null, currentUserId: string|null }>}
+ */
+export async function ensureActiveUserIsolation(sessionOrUserId) {
+  const nextUserId = typeof sessionOrUserId === "string"
+    ? sessionOrUserId
+    : (sessionOrUserId?.user?.id || sessionOrUserId?.id || null);
+  if (!nextUserId) {
+    return { switched: false, previousUserId: null, currentUserId: null };
+  }
+
+  const run = async () => {
+    let prevUserId = null;
+    try {
+      if (typeof localStorage !== "undefined") {
+        prevUserId = localStorage.getItem(ACTIVE_USER_ID_KEY);
+      }
+    } catch (_) {}
+
+    const switched = Boolean(prevUserId && prevUserId !== nextUserId);
+    if (switched) {
+      console.info("[Auth] Zjištěna změna uživatelského účtu – čistím lokální data předchozího uživatele.");
+      try {
+        const { supabaseSync } = await import("./supabase-sync.js?v=2.9.11");
+        if (supabaseSync && typeof supabaseSync.cancelPendingSync === "function") {
+          supabaseSync.cancelPendingSync();
+        }
+      } catch (_) {}
+      try {
+        await storage.clearUserLocalData();
+      } catch (err) {
+        console.warn("[Auth] Chyba při čištění lokálních dat při přepnutí účtu:", err);
+      }
+      for (const listener of accountSwitchListeners) {
+        try {
+          await listener(prevUserId, nextUserId);
+        } catch (err) {
+          console.warn("[Auth] Chyba v posluchači přepnutí účtu:", err);
+        }
+      }
+    }
+
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(ACTIVE_USER_ID_KEY, nextUserId);
+      }
+    } catch (_) {}
+
+    return { switched, previousUserId: prevUserId, currentUserId: nextUserId };
+  };
+
+  const currentPromise = (activeUserGuardPromise || Promise.resolve()).then(run, run);
+  activeUserGuardPromise = currentPromise;
+  try {
+    return await currentPromise;
+  } finally {
+    if (activeUserGuardPromise === currentPromise) {
+      activeUserGuardPromise = null;
+    }
+  }
+}
+
+/**
  * Inicializuje autentizaci: načte aktuální session a registruje onAuthStateChange.
- * @param {{ onAuthChange?: Function, onPasswordSetupRequired?: Function }} [options]
+ * @param {{ onAuthChange?: Function, onPasswordSetupRequired?: Function, onAccountSwitch?: Function }} [options]
  */
 export async function initAuth(options = {}) {
   if (typeof options.onAuthChange === "function") {
@@ -182,6 +265,9 @@ export async function initAuth(options = {}) {
   }
   if (typeof options.onPasswordSetupRequired === "function") {
     passwordSetupListeners.add(options.onPasswordSetupRequired);
+  }
+  if (typeof options.onAccountSwitch === "function") {
+    accountSwitchListeners.add(options.onAccountSwitch);
   }
 
   if (initPromise) {
@@ -207,12 +293,19 @@ export async function initAuth(options = {}) {
     }
 
     if (!authSubscription) {
-      const { data: subData } = supabase.auth.onAuthStateChange((event, session) => {
+      const { data: subData } = supabase.auth.onAuthStateChange(async (event, session) => {
         currentSession = session ?? null;
 
         if (event === "SIGNED_OUT") {
           passwordSetupPending = false;
-        } else if (event === "PASSWORD_RECOVERY") {
+          if (signOutInProgress) {
+            return;
+          }
+        } else if (currentSession?.user) {
+          await ensureActiveUserIsolation(currentSession);
+        }
+
+        if (event === "PASSWORD_RECOVERY") {
           triggerPendingPasswordSetupIfNeeded("recovery", currentSession);
         } else if (
           (event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
@@ -243,6 +336,10 @@ export async function initAuth(options = {}) {
     }
 
     currentSession = session;
+
+    if (currentSession?.user) {
+      await ensureActiveUserIsolation(currentSession);
+    }
 
     if (currentSession?.user && pendingPasswordSetupType && !initialFlowHandled) {
       triggerPendingPasswordSetupIfNeeded(pendingPasswordSetupType, currentSession);
@@ -288,6 +385,7 @@ export async function signInWithEmail(email, password) {
   if (!error && data?.session) {
     currentSession = data.session;
     passwordSetupPending = false;
+    await ensureActiveUserIsolation(currentSession);
     syncAuthVisibilityState(currentSession);
   }
   return { data, error };
@@ -315,32 +413,79 @@ export async function updatePassword(newPassword) {
         user: data.user
       };
     }
+    if (currentSession?.user) {
+      await ensureActiveUserIsolation(currentSession);
+    }
     syncAuthVisibilityState(currentSession);
   }
   return { data, error };
 }
 
 /**
- * Odhlášení aktuálního uživatele.
+ * Bezpečné odhlášení aktuálního uživatele s odesláním čekajícího postupu,
+ * zrušením front/časovačů a vyčištěním lokálních uživatelských dat.
  */
 export async function signOut() {
   passwordSetupPending = false;
+
+  // 1. Odeslat čekající postup a záložky do cloudu, dokud je token platný (s krátkým timeoutem)
+  try {
+    const { supabaseSync } = await import("./supabase-sync.js?v=2.9.11");
+    if (supabaseSync) {
+      if (typeof supabaseSync.flushPendingProgress === "function") {
+        await Promise.race([
+          supabaseSync.flushPendingProgress().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 2500))
+        ]);
+      }
+      // 2. Zrušit debounce časovače a vyprázdnit čekající fronty v paměti
+      if (typeof supabaseSync.cancelPendingSync === "function") {
+        supabaseSync.cancelPendingSync();
+      }
+    }
+  } catch (_) {}
+
   if (!supabase) {
     currentSession = null;
+    try { await storage.clearUserLocalData(); } catch (_) {}
+    try {
+      if (typeof localStorage !== "undefined") localStorage.removeItem(ACTIVE_USER_ID_KEY);
+    } catch (_) {}
     setAuthVisibilityState("unauthenticated");
     notifyAuthChange("SIGNED_OUT", null);
     return { error: null };
   }
-  const { error } = await supabase.auth.signOut();
-  if (error && typeof navigator !== "undefined" && !navigator.onLine) {
+
+  let error = null;
+  signOutInProgress = true;
+  try {
     try {
-      await supabase.auth.signOut({ scope: "local" });
-    } catch (_) {}
+      const res = await supabase.auth.signOut();
+      error = res?.error ?? null;
+    } catch (err) {
+      error = err;
+    }
+    if (error && typeof navigator !== "undefined" && !navigator.onLine) {
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+        error = null;
+      } catch (_) {}
+    }
+
+    const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+    if (!error || isOffline) {
+      currentSession = null;
+      try { await storage.clearUserLocalData(); } catch (_) {}
+      try {
+        if (typeof localStorage !== "undefined") localStorage.removeItem(ACTIVE_USER_ID_KEY);
+      } catch (_) {}
+      setAuthVisibilityState("unauthenticated");
+      notifyAuthChange("SIGNED_OUT", null);
+    }
+  } finally {
+    signOutInProgress = false;
   }
-  if (!error || (typeof navigator !== "undefined" && !navigator.onLine)) {
-    currentSession = null;
-    setAuthVisibilityState("unauthenticated");
-  }
+
   return { error: error ?? null };
 }
 

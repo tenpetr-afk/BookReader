@@ -22,10 +22,12 @@ import {
   updatePassword,
   signOut,
   getCurrentUser,
+  getCurrentSession,
   getAccessToken,
   fetchQuotaStatus,
   hasOfflinePersistedSession,
   isPasswordSetupPending,
+  ensureActiveUserIsolation,
   setAuthVisibilityState,
   translateAuthError
 } from "./auth.js?v=2.9.11";
@@ -207,6 +209,9 @@ export class LuminaApp {
         },
         onPasswordSetupRequired: (flowType) => {
           this.openPasswordModal(flowType || "invite");
+        },
+        onAccountSwitch: () => {
+          this.resetUserAppState();
         }
       });
     } catch (authErr) {
@@ -238,19 +243,23 @@ export class LuminaApp {
       }
     }
 
-    // 5. Okamžité načtení lokálních knih z IndexedDB a vykreslení knihovny (bez blokování cloudem)
+    // 5. Okamžité načtení lokálních knih z IndexedDB a vykreslení knihovny (pouze pro potvrzenou relaci)
     let books = [];
-    try {
-      books = await storage.getAllBooks();
-    } catch (dbErr) {
-      console.warn("[LuminaApp] Chyba při načítání knih z IndexedDB:", dbErr);
-      books = [];
-    }
+    if (authUser || canReadOffline) {
+      try {
+        books = await storage.getAllBooks();
+      } catch (dbErr) {
+        console.warn("[LuminaApp] Chyba při načítání knih z IndexedDB:", dbErr);
+        books = [];
+      }
 
-    try {
-      await this.renderLibrary();
-    } catch (renderErr) {
-      console.error("[LuminaApp] Chyba při renderLibrary:", renderErr);
+      try {
+        await this.renderLibrary();
+      } catch (renderErr) {
+        console.error("[LuminaApp] Chyba při renderLibrary:", renderErr);
+      }
+    } else {
+      this.renderBookGrid([]);
     }
 
     // 6. Asynchronní kontrola a migrace statistik v IndexedDB na pozadí (neblokující)
@@ -5388,6 +5397,7 @@ export class LuminaApp {
       this.openLoginModal();
       return;
     }
+    await ensureActiveUserIsolation(getCurrentSession() || getCurrentUser());
     this._authSyncStarted = true;
     this.showToast("Synchronizuji metadata a postup s cloudem...", "info");
     const res = await supabaseSync.syncAll();
@@ -10185,6 +10195,169 @@ export class LuminaApp {
     });
   }
 
+  /**
+   * Resetuje veškerý stav aplikace v paměti a UI (zavře rozečtenou knihu bez zápisu,
+   * vyčistí knihovnu a statistiky), aby nedošlo k úniku dat předchozího uživatele.
+   */
+  resetUserAppState() {
+    if (this._saveLocalProgressTimer) {
+      clearTimeout(this._saveLocalProgressTimer);
+      this._saveLocalProgressTimer = null;
+    }
+    if (this.saveProgressTimer) {
+      clearTimeout(this.saveProgressTimer);
+      this.saveProgressTimer = null;
+    }
+    if (this._saveProgressTimer) {
+      clearTimeout(this._saveProgressTimer);
+      this._saveProgressTimer = null;
+    }
+    if (this._supabaseSyncTimer) {
+      clearTimeout(this._supabaseSyncTimer);
+      this._supabaseSyncTimer = null;
+    }
+    if (this._paginationMeasureTimer) {
+      clearTimeout(this._paginationMeasureTimer);
+      this._paginationMeasureTimer = null;
+    }
+    if (this._searchHighlightTimer) {
+      clearTimeout(this._searchHighlightTimer);
+      this._searchHighlightTimer = null;
+    }
+
+    if (typeof tracker !== "undefined") {
+      if (tracker.timerInterval) {
+        clearInterval(tracker.timerInterval);
+        tracker.timerInterval = null;
+      }
+      tracker.currentBookId = null;
+      tracker.currentBookTitle = "";
+      tracker.currentSessionId = null;
+      tracker.sessionStartTime = null;
+      tracker.sessionStartTimestamp = null;
+      tracker.isActive = false;
+      tracker.isIdle = false;
+      tracker.activeTimeMs = 0;
+      tracker.sessionWordsRead = 0;
+      tracker.sessionDailySecondsCommitted = 0;
+      tracker.validReadingTimeMs = 0;
+      tracker.validWordsRead = 0;
+      tracker.currentReadingBlockId = null;
+      tracker.currentPageKey = null;
+      tracker.wordsCreditedOnCurrentPage = 0;
+      tracker.blockVisibleWords = 0;
+      tracker.currentPageVisibleWords = 0;
+      tracker.blockDirectWordsAttributed = 0;
+      tracker.blockInterimWordsAttributed = 0;
+      tracker.unreconciledRulerWords = 0;
+      tracker._isInitialBlockPending = false;
+      tracker.creditedBlocks = new Set();
+      tracker.creditedLines = new Set();
+      tracker.creditedWords = new Set();
+      tracker.committedPageKeys = tracker.creditedBlocks;
+      tracker.chapterHighWaterScroll = new Map();
+      tracker.highWaterMark = null;
+      tracker._bookCreditedBlocks?.clear?.();
+      tracker._bookCreditedLines?.clear?.();
+      tracker._bookCreditedWords?.clear?.();
+      tracker._bookChapterScroll?.clear?.();
+      tracker._bookHighWaterMarks?.clear?.();
+      tracker.intra_session_samples = [];
+      tracker.timelineSamples = tracker.intra_session_samples;
+      tracker.intraSessionSamples = tracker.intra_session_samples;
+      tracker.activeProgressHistory = [];
+    }
+
+    if (this.currentParser) {
+      try { this.currentParser.destroy(); } catch (_) {}
+      this.currentParser = null;
+    }
+    if (this.pdfLoader) {
+      try { this.pdfLoader.destroy(); } catch (_) {}
+      this.pdfLoader = null;
+    }
+
+    this.currentBook = null;
+    this.currentChapterIndex = 0;
+    this.currentPageIndex = 0;
+    this.totalPagesInChapter = 1;
+    this.bookPagination = null;
+    this.bookWordCounts = null;
+    this._measuredChapterPages?.clear?.();
+    this._calibratedWordsPerPage = null;
+    this._fullPaginationMeasured = false;
+    this._chapterDataCache?.clear?.();
+    this._bionicChapterCache?.clear?.();
+    this._chapterTextIndexCache?.clear?.();
+    this.searchIndexCache?.clear?.();
+    this._currentEpubAnchor = null;
+    this._pendingReflowAnchor = null;
+    this._downloadingBookIds?.clear?.();
+    this._isOpeningBook = false;
+    this._isRestoringPosition = false;
+    this._isLoadingChapter = false;
+    this._libraryNeedsRefresh = false;
+    this._statsNeedRefresh = false;
+    this.isPdfMode = false;
+    this.isImageOnlyPdf = false;
+
+    this.closeAccountPopover();
+    this.closeDrawer("toc");
+    this.closeDrawer("settings");
+    this.closeDrawer("search");
+    this.closeStatsModal();
+    this.closeFloatingDock();
+
+    if (this.dom.readerContent) this.dom.readerContent.innerHTML = "";
+    if (this.dom.tocList) this.dom.tocList.innerHTML = "";
+    if (this.dom.bookmarksList) this.dom.bookmarksList.innerHTML = "";
+    if (this.dom.bookmarksCountBadge) this.dom.bookmarksCountBadge.textContent = "0";
+    if (this.dom.searchResultsList) this.dom.searchResultsList.innerHTML = "";
+    if (this.dom.searchResultsInfo) this.dom.searchResultsInfo.textContent = "";
+    if (this.dom.inputBookSearch) this.dom.inputBookSearch.value = "";
+    if (this.dom.bookTitleEl) this.dom.bookTitleEl.textContent = "";
+    if (this.dom.chapterTitleEl) this.dom.chapterTitleEl.textContent = "";
+
+    document.body.classList.remove("immersive-reading", "in-reader-view", "reader-chrome-hidden", "is-pdf-mode");
+    if (this.dom.readerContent) this.dom.readerContent.classList.remove("is-pdf-mode");
+    if (this.dom.viewReader) this.dom.viewReader.classList.add("is-hidden");
+    if (this.dom.viewLibrary) this.dom.viewLibrary.classList.remove("is-hidden");
+
+    if (this.ruler) {
+      this.ruler.resetSessionTracking();
+      this.ruler.setEnabled(false);
+      this.ruler.setPdfMode(false);
+    }
+    this.setImageOnlyPdf(false);
+    this.setPdfRulerUIVisibility(false);
+
+    // Vyčistit knihovnu v UI
+    this.renderBookGrid([]);
+
+    // Vyčistit statistiky v paměti a UI
+    this._lastStats = null;
+    this._availableSessions = [];
+    this._selectedSessionId = null;
+    this._dailyChartWeekOffset = 0;
+    this._wpmChartBatchOffset = 0;
+    if (this.dom.statTotalTime) this.dom.statTotalTime.textContent = "0 s";
+    if (this.dom.statAvgWpm) this.dom.statAvgWpm.textContent = "0 WPM";
+    if (this.dom.statTotalWords) this.dom.statTotalWords.textContent = "0";
+    if (this.dom.statStreak) this.dom.statStreak.textContent = "0 dní";
+    if (this.dom.dailyChartContainer) this.dom.dailyChartContainer.innerHTML = "";
+    if (this.dom.wpmChartContainer) this.dom.wpmChartContainer.innerHTML = "";
+    if (this.dom.sessionCountBadge) this.dom.sessionCountBadge.textContent = "0";
+    this.renderSessionPickerOptions();
+    this.renderSessionHistoryList();
+    this.renderEmptySessionTimeline();
+
+    this._initialSyncTriggeredForUserId = null;
+    this._hasCompletedAuthSync = false;
+    this._authSyncStarted = false;
+    this._syncOwnerUserId = null;
+    this._lastQuotaStatus = null;
+  }
+
   handleAuthStateChange(event, session) {
     const user = session?.user ?? null;
     this.updateAccountUI(user);
@@ -10225,18 +10398,9 @@ export class LuminaApp {
     }
 
     this._isOfflinePersistedReading = false;
-    this._initialSyncTriggeredForUserId = null;
-    this._hasCompletedAuthSync = false;
-    this._authSyncStarted = false;
-    this._syncOwnerUserId = null;
-    this._lastQuotaStatus = null;
-    this.updateSyncUI(navigator.onLine ? "idle" : "offline");
-    this.closeAccountPopover();
     this.closePasswordModal(true);
-
-    if (this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden")) {
-      this.showLibraryView();
-    }
+    this.resetUserAppState();
+    this.updateSyncUI(navigator.onLine ? "idle" : "offline");
     setAuthVisibilityState("unauthenticated");
     this.openLoginModal();
   }
@@ -10246,6 +10410,7 @@ export class LuminaApp {
     if (!user || !supabaseSync || typeof supabaseSync.isOnline !== "function" || !supabaseSync.isOnline()) {
       return;
     }
+    await ensureActiveUserIsolation(getCurrentSession() || user);
     if (this._initialSyncTriggeredForUserId === user.id) return;
     this._initialSyncTriggeredForUserId = user.id;
 
@@ -10587,8 +10752,25 @@ export class LuminaApp {
 
   async handleSignOut() {
     this.closeAccountPopover();
-    if (this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden")) {
-      await this.showLibraryView();
+
+    // Pokud je otevřená čtečka, nejprve zařadíme poslední postup do fronty a ukončíme měření relace před odhlášením
+    if (this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden") && this.currentBook) {
+      try {
+        this.saveProgress(true);
+      } catch (_) {}
+    }
+    if (typeof tracker !== "undefined" && tracker.currentBookId) {
+      try {
+        await Promise.race([
+          tracker.flushSession().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 1500))
+        ]);
+      } catch (_) {}
+      if (tracker.timerInterval) {
+        clearInterval(tracker.timerInterval);
+        tracker.timerInterval = null;
+      }
+      tracker.currentBookId = null;
     }
 
     const { error } = await signOut();
@@ -10597,15 +10779,11 @@ export class LuminaApp {
       return;
     }
 
-    this._initialSyncTriggeredForUserId = null;
-    this._hasCompletedAuthSync = false;
-    this._authSyncStarted = false;
-    this._syncOwnerUserId = null;
-    this._lastQuotaStatus = null;
     this._isOfflinePersistedReading = false;
+    this.closePasswordModal(true);
+    this.resetUserAppState();
     this.updateSyncUI(navigator.onLine ? "idle" : "offline");
     this.updateAccountUI(null);
-    this.closePasswordModal(true);
     setAuthVisibilityState("unauthenticated");
     this.openLoginModal();
     this.showToast("Byli jste odhlášeni.", "info");

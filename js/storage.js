@@ -543,9 +543,9 @@ export class StorageManager {
         if (!bookData.id || (bookData.id.startsWith("pdf_") && bookData.id !== canonicalId)) {
           bookData.id = canonicalId;
         }
-        if (!bookData.file_path) {
-          bookData.file_path = `books/${canonicalId}.pdf`;
-        }
+      }
+      if (!this._isUserScopedFilePath(bookData.file_path)) {
+        bookData.file_path = null;
       }
 
       // Kontrola duplicit v IndexedDB: pokud již existuje záznam se stejným ID nebo obsahem
@@ -2659,6 +2659,87 @@ export class StorageManager {
     } catch (_) {}
   }
 
+  _isUserScopedFilePath(filePath) {
+    if (typeof filePath !== "string") return false;
+    const trimmed = filePath.trim().replace(/^\/+/, "");
+    if (!trimmed || trimmed.startsWith("books/")) return false;
+    return /^[^/]+\/books\//.test(trimmed);
+  }
+
+  /**
+   * Vymaže veškerá uživatelská data z IndexedDB (books, book_files, covers, sessions, reading_sessions)
+   * a z localStorage (knihy, postup, záložky, statistiky, sync klíče) při zachování předvoleb vzhledu a pravítka.
+   * @returns {Promise<boolean>}
+   */
+  async clearUserLocalData() {
+    const userStores = ["books", "book_files", "covers", "sessions", "reading_sessions"];
+    try {
+      const db = await this.getDB();
+      if (db && db.objectStoreNames) {
+        const storeNames = userStores.filter(name => db.objectStoreNames.contains(name));
+        if (storeNames.length > 0) {
+          await new Promise((resolve) => {
+            try {
+              const tx = db.transaction(storeNames, "readwrite");
+              for (const storeName of storeNames) {
+                try {
+                  tx.objectStore(storeName).clear();
+                } catch (_) {}
+              }
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => resolve(false);
+              tx.onabort = () => resolve(false);
+            } catch (err) {
+              console.warn("[storage] Chyba při mazání uživatelských dat v IndexedDB:", err);
+              resolve(false);
+            }
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("[storage] clearUserLocalData IndexedDB selhalo:", err);
+    }
+
+    if (typeof localStorage !== "undefined") {
+      try {
+        const exactKeys = new Set([
+          "lumina_deleted_books",
+          "lumina_deleted_session_ids",
+          "lumina_reading_sessions",
+          "luminareader_daily_reading_time",
+          "reading_stats_summary",
+          "lumina_last_sessions_sync",
+          "luminareader_last_book_id",
+          "lumina_last_book_id",
+          "lumina_active_view",
+          "luminareader_pagination_cache",
+          "lumina_sessions_migrated"
+        ]);
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          if (
+            exactKeys.has(key) ||
+            key.startsWith("lumina_progress_") ||
+            key.startsWith("lumina_bookmarks_") ||
+            key.startsWith("lumina_bookmarks_deleted_") ||
+            key.startsWith("lumina_last_cloud_cleanup_")
+          ) {
+            keysToRemove.push(key);
+          }
+        }
+        for (const key of keysToRemove) {
+          localStorage.removeItem(key);
+        }
+      } catch (err) {
+        console.warn("[storage] clearUserLocalData localStorage selhalo:", err);
+      }
+    }
+
+    return true;
+  }
+
   /**
    * Prohledá IndexedDB a sloučí/odstraní duplicitní záznamy PDF dokumentů.
    * Ponechá záznam s nejaktuálnějším postupem čtení a statistikami.
@@ -2718,7 +2799,9 @@ export class StorageManager {
           await this._migrateBookAssets(oldId, canonicalId);
           await this.deleteBookRaw(oldId);
           book.id = canonicalId;
-          book.file_path = `books/${canonicalId}.pdf`;
+          if (!this._isUserScopedFilePath(book.file_path)) {
+            book.file_path = null;
+          }
           await this.saveBook(book);
           await this.migrateSessionsBookId(oldId, canonicalId);
           this.migrateLocalStorageProgress(oldId, canonicalId);
@@ -2764,7 +2847,9 @@ export class StorageManager {
         this.migrateLocalStorageProgress(oldWinnerId, canonicalId);
       }
 
-      winner.file_path = `books/${canonicalId}.pdf`;
+      if (!this._isUserScopedFilePath(winner.file_path)) {
+        winner.file_path = null;
+      }
       await this.saveBook(winner);
 
       const lastActive = this.getLastActiveBookId();
@@ -2819,4 +2904,8 @@ export async function reconcileReadingSessions(remoteSessions) {
 
 export async function reconcileSessionsWithCloud() {
   return await storage.reconcileSessionsWithCloud();
+}
+
+export async function clearUserLocalData() {
+  return await storage.clearUserLocalData();
 }
