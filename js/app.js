@@ -5287,6 +5287,23 @@ export class LuminaApp {
         await this.refreshStatsUI();
       }
     });
+
+    window.addEventListener("lumina-quota-changed", () => {
+      if (this.isAuthenticatedSession()) {
+        this.refreshAccountQuota();
+      }
+    });
+
+    window.addEventListener("lumina-quota-exceeded", () => {
+      this.showToast(
+        "Nelze zálohovat do cloudu – překročen limit úložiště. Kniha zůstává dostupná lokálně na tomto zařízení. Pro synchronizaci uvolněte místo smazáním starších knih.",
+        "error",
+        7000
+      );
+      if (this.isAuthenticatedSession()) {
+        this.refreshAccountQuota();
+      }
+    });
   }
 
   updateSyncUI(status) {
@@ -10594,14 +10611,19 @@ export class LuminaApp {
     this.showToast("Byli jste odhlášeni.", "info");
   }
 
-  showToast(message, type = "info") {
+  showToast(message, type = "info", durationMs = 3200) {
     const toast = this.dom.toast;
     if (!toast) return;
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
     toast.textContent = message;
     toast.className = `toast toast-${type} is-visible`;
-    setTimeout(() => {
+    this._toastTimer = setTimeout(() => {
       toast.classList.remove("is-visible");
-    }, 3200);
+      this._toastTimer = null;
+    }, durationMs);
   }
 
   isCenterTap(clientX, clientY) {

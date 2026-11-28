@@ -7,6 +7,10 @@
 import { supabase, STORAGE_BUCKET, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-client.js?v=2.9.11';
 import { storage, computeFileHash, getBookProgressTimestamp } from './storage.js?v=2.9.11';
 import { EpubParser } from './epub-parser.js?v=2.9.11';
+import { getCurrentUser, getAccessToken, fetchQuotaStatus } from './auth.js?v=2.9.11';
+
+const AUTO_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const AUTO_CLEANUP_STORAGE_KEY_PREFIX = "lumina_last_cloud_cleanup_";
 
 export class SupabaseSync {
   constructor() {
@@ -89,7 +93,9 @@ export class SupabaseSync {
   handleOnline() {
     console.log("[SupabaseSync] Zařízení je opět online, spouštím synchronizaci...");
     this.setStatus("idle");
-    this.syncAll({ silent: true });
+    if (this.canSync()) {
+      this.syncAll({ silent: true });
+    }
   }
 
   handleOffline() {
@@ -106,14 +112,108 @@ export class SupabaseSync {
     return navOnline && this.isConfigured();
   }
 
+  getCurrentUserId() {
+    return getCurrentUser()?.id || null;
+  }
+
+  canSync() {
+    return this.isOnline() && Boolean(this.getCurrentUserId());
+  }
+
+  _buildUserBookPath(userId, bookId, fileType) {
+    const normalizedType = String(fileType || "").toLowerCase() === "pdf" ? "pdf" : "epub";
+    return `${userId}/books/${bookId}.${normalizedType}`;
+  }
+
+  _buildUserCoverPath(userId, bookId, ext = "jpg") {
+    const cleanExt = String(ext || "jpg").replace(/^\./, "").toLowerCase() || "jpg";
+    return `${userId}/covers/${bookId}.${cleanExt}`;
+  }
+
+  _isUserScopedPath(userId, path) {
+    return Boolean(userId && typeof path === "string" && path.startsWith(`${userId}/`));
+  }
+
+  notifyQuotaChanged(reason = "sync") {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("lumina-quota-changed", { detail: { reason } }));
+    }
+  }
+
+  _isQuotaOrRlsError(err) {
+    if (!err) return false;
+    const status = Number(err.statusCode ?? err.status ?? 0);
+    const msg = String(err.message || err.error || err || "").toLowerCase();
+    if (status === 403 || status === 413) return true;
+    return (
+      msg.includes("row-level security") ||
+      msg.includes("policy") ||
+      msg.includes("quota")
+    );
+  }
+
+  async _handleQuotaExceeded(book, { usedBytes = null, maxBytes = null, fileSize = 0 } = {}) {
+    if (book && typeof book === "object") {
+      book.syncedToCloud = false;
+      book.isPendingSync = false;
+      if (book.id) {
+        await storage.markBookSyncState(book.id, {
+          syncedToCloud: false,
+          isPendingSync: false,
+          file_path: book.file_path || null,
+          file_hash: book.file_hash || book.fileHash || null,
+          fileHash: book.fileHash || book.file_hash || null,
+          file_size: fileSize || book.fileSize || null,
+          fileSize: fileSize || book.fileSize || null
+        }).catch(() => {});
+      }
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("lumina-quota-exceeded", {
+        detail: {
+          bookId: book?.id || null,
+          title: book?.title || "",
+          usedBytes,
+          maxBytes,
+          fileSize
+        }
+      }));
+    }
+    console.warn(`[Supabase Sync] Nahrávání knihy "${book?.title || book?.id}" přerušeno: překročen limit cloudového úložiště.`);
+    return { success: false, reason: "quota_exceeded" };
+  }
+
+  _shouldRunAutoCleanup(userId) {
+    if (!userId || typeof localStorage === "undefined") return false;
+    try {
+      const raw = localStorage.getItem(`${AUTO_CLEANUP_STORAGE_KEY_PREFIX}${userId}`);
+      if (!raw) return true;
+      const lastTs = Number(raw) || 0;
+      return (Date.now() - lastTs) >= AUTO_CLEANUP_INTERVAL_MS;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _markAutoCleanupCompleted(userId) {
+    if (!userId || typeof localStorage === "undefined") return;
+    try {
+      localStorage.setItem(`${AUTO_CLEANUP_STORAGE_KEY_PREFIX}${userId}`, String(Date.now()));
+    } catch (_) {}
+  }
+
   /**
    * Nahraje knihu a její binární soubor do Supabase Storage a zapíše metadata do tabulky books
    */
   async uploadBook(book) {
-    if (!this.isOnline() || !supabase) {
-      console.warn("[Supabase Sync] Nelze nahrát knihu: zařízení je offline nebo chybí Supabase klient.");
+    if (!this.canSync() || !supabase) {
+      if (!this.isOnline()) {
+        console.warn("[Supabase Sync] Nelze nahrát knihu: zařízení je offline nebo chybí Supabase klient.");
+      }
       return null;
     }
+    const userId = this.getCurrentUserId();
+    if (!userId) return null;
 
     if (!book) {
       console.warn("[Supabase Sync] Kniha nebyla zadána.");
@@ -174,8 +274,8 @@ export class SupabaseSync {
         }
       }
 
-      // Deterministická cesta v Supabase Storage (e.g. books/${book.id}.pdf pro PDF)
-      const storagePath = isPdf ? `books/${book.id}.pdf` : (book.file_path || `${book.id}/${book.fileName}`);
+      // Uživatelsky izolovaná cesta v Supabase Storage (${userId}/books/${book.id}.${fileType})
+      const storagePath = this._buildUserBookPath(userId, book.id, fileType);
       book.file_path = storagePath;
 
       // Vytvoření správně otypovaného Blobu
@@ -192,6 +292,16 @@ export class SupabaseSync {
       book.fileSize = uploadBlob.size;
       book.file_size = uploadBlob.size;
 
+      // Kontrola serverové kvóty úložiště před nahráváním do Storage / DB
+      const quota = await fetchQuotaStatus();
+      if (quota && (quota.used_bytes + uploadBlob.size > quota.max_bytes)) {
+        return await this._handleQuotaExceeded(book, {
+          usedBytes: quota.used_bytes,
+          maxBytes: quota.max_bytes,
+          fileSize: uploadBlob.size
+        });
+      }
+
       console.log(`[Supabase Sync] Nahrávám ${fileType.toUpperCase()} "${book.title}" (${uploadBlob.size} B, mime: ${mimeType}) do ${storagePath}...`);
 
       const { error } = await supabase.storage
@@ -203,12 +313,20 @@ export class SupabaseSync {
         });
 
       if (error) {
+        if (this._isQuotaOrRlsError(error)) {
+          const latestQuota = await fetchQuotaStatus().catch(() => null);
+          return await this._handleQuotaExceeded(book, {
+            usedBytes: latestQuota?.used_bytes ?? null,
+            maxBytes: latestQuota?.max_bytes ?? null,
+            fileSize: uploadBlob.size
+          });
+        }
         console.error(`[Supabase Sync] ${fileType.toUpperCase()} upload failed:`, error);
         throw error;
       }
 
       // Nahrání náhledu obálky samostatně do Storage (pokud existuje) pro lehkou knihovnu bez stahování celé knihy
-      let coverPath = book.cover_path || null;
+      let coverPath = this._isUserScopedPath(userId, book.cover_path) ? book.cover_path : null;
       let coverHash = book.coverHash || book.cover_hash || null;
       const localCoverUrl = book.coverDataUrl || (await storage.getBookCover(book.id))?.dataUrl || null;
       if (localCoverUrl && this._booksSchemaHasExtendedCols && (!coverPath || !coverHash)) {
@@ -238,6 +356,7 @@ export class SupabaseSync {
       const progTs = getBookProgressTimestamp(book);
 
       const row = {
+        user_id: userId,
         id: book.id,
         title: book.title || "Bez názvu",
         file_name: book.fileName,
@@ -300,6 +419,7 @@ export class SupabaseSync {
         fileSize: uploadBlob.size
       });
 
+      this.notifyQuotaChanged("upload");
       console.log(`[Supabase Sync] Kniha "${book.title}" byla úspěšně nahrána do cloudu.`);
       return { success: true, filePath: storagePath, coverPath, coverHash };
     } catch (err) {
@@ -391,6 +511,9 @@ export class SupabaseSync {
           console.log(`[SupabaseSync] Zařízení je offline – smazání knihy ${bookId} uloženo do fronty.`);
           return { success: false, reason: "offline", queued: true };
         }
+        if (!this.canSync()) {
+          return { success: false, reason: "unauthenticated", queued: true };
+        }
 
         return await this._deleteBookInCloud(entry);
       } catch (err) {
@@ -407,8 +530,12 @@ export class SupabaseSync {
   }
 
   async _deleteBookInCloud(entry) {
-    if (!entry || !entry.id || !this.isOnline() || !supabase) {
-      return { success: false, reason: "offline" };
+    if (!entry || !entry.id || !this.canSync() || !supabase) {
+      return { success: false, reason: !this.isOnline() ? "offline" : "unauthenticated" };
+    }
+    const userId = this.getCurrentUserId();
+    if (!userId) {
+      return { success: false, reason: "unauthenticated" };
     }
 
     const bookId = String(entry.id).trim();
@@ -431,10 +558,10 @@ export class SupabaseSync {
       : "id, file_name, file_path";
     const runLookup = async (col, val) => {
       if (!val) return;
-      let res = await supabase.from("books").select(selectCols).eq(col, val);
+      let res = await supabase.from("books").select(selectCols).eq("user_id", userId).eq(col, val);
       if (res.error && this._isMissingExtendedColumnError(res.error)) {
         this._booksSchemaHasExtendedCols = false;
-        res = await supabase.from("books").select("id, file_name, file_path").eq(col, val);
+        res = await supabase.from("books").select("id, file_name, file_path").eq("user_id", userId).eq(col, val);
       }
       if (res.error) throw res.error;
       collectRows(res.data);
@@ -466,51 +593,18 @@ export class SupabaseSync {
     const targetIds = Array.from(new Set([bookId, ...matchedRows.map(r => r.id).filter(Boolean)]));
     const pathsToRemove = new Set();
     for (const r of matchedRows) {
-      if (r.file_path) pathsToRemove.add(r.file_path);
-      if (r.cover_path) pathsToRemove.add(r.cover_path);
+      if (this._isUserScopedPath(userId, r.file_path)) pathsToRemove.add(r.file_path);
+      if (this._isUserScopedPath(userId, r.cover_path)) pathsToRemove.add(r.cover_path);
     }
-    if (entry.filePath) pathsToRemove.add(entry.filePath);
-    if (entry.coverPath) pathsToRemove.add(entry.coverPath);
+    if (this._isUserScopedPath(userId, entry.filePath)) pathsToRemove.add(entry.filePath);
+    if (this._isUserScopedPath(userId, entry.coverPath)) pathsToRemove.add(entry.coverPath);
 
     for (const tid of targetIds) {
-      pathsToRemove.add(`books/${tid}.pdf`);
-      pathsToRemove.add(`covers/${tid}.jpg`);
-      pathsToRemove.add(`covers/${tid}.png`);
-      pathsToRemove.add(`covers/${tid}.webp`);
-    }
-
-    // Vyhledání legacy složek v kořeni bucketu (např. <old_id>/<file_name>)
-    try {
-      const rootItems = await this._listStorageFolder("");
-      const targetIdSet = new Set(targetIds);
-      for (const item of rootItems) {
-        if (!item || !item.name) continue;
-        const isFolder = item.id === null || !item.metadata;
-        if (!isFolder) {
-          if (targetIdSet.has(item.name) || candidateFileNames.has(item.name)) {
-            pathsToRemove.add(item.name);
-          }
-          continue;
-        }
-        if (item.name === "books" || item.name === "covers") continue;
-
-        const folderMatchesId = targetIdSet.has(item.name);
-        if (!folderMatchesId && candidateFileNames.size === 0) continue;
-
-        const folderFiles = await this._listStorageFolder(item.name);
-        const folderMatchesFileName = candidateFileNames.size > 0 && folderFiles.some(
-          f => f && f.name && f.id !== null && candidateFileNames.has(f.name)
-        );
-        if (folderMatchesId || folderMatchesFileName) {
-          for (const f of folderFiles) {
-            if (f && f.name && f.id !== null) {
-              pathsToRemove.add(`${item.name}/${f.name}`);
-            }
-          }
-        }
-      }
-    } catch (listEx) {
-      console.warn("[SupabaseSync] Varování při prohledávání legacy složek ve Storage:", listEx);
+      pathsToRemove.add(this._buildUserBookPath(userId, tid, "pdf"));
+      pathsToRemove.add(this._buildUserBookPath(userId, tid, "epub"));
+      pathsToRemove.add(this._buildUserCoverPath(userId, tid, "jpg"));
+      pathsToRemove.add(this._buildUserCoverPath(userId, tid, "png"));
+      pathsToRemove.add(this._buildUserCoverPath(userId, tid, "webp"));
     }
 
     if (pathsToRemove.size > 0) {
@@ -535,6 +629,7 @@ export class SupabaseSync {
       const { error: sessDelErr } = await supabase
         .from("reading_sessions")
         .delete()
+        .eq("user_id", userId)
         .in("book_id", targetIds);
 
       if (!sessDelErr) {
@@ -550,6 +645,7 @@ export class SupabaseSync {
     const { data: deletedRows, error: bookErr } = await supabase
       .from("books")
       .delete()
+      .eq("user_id", userId)
       .in("id", targetIds)
       .select("id");
 
@@ -583,33 +679,43 @@ export class SupabaseSync {
       } catch (_) {}
     }
 
+    this.notifyQuotaChanged("delete");
     console.log(`[SupabaseSync] Kniha ${bookId} byla odstraněna z cloudu.`);
     return { success: true, deletedIds: targetIds };
   }
 
   async flushPendingBookDeletions({ keepalive = false } = {}) {
-    if (!this.isOnline() || !supabase) return;
+    if (!this.canSync() || !supabase) return;
+    const userId = this.getCurrentUserId();
+    if (!userId) return;
     if (typeof storage.getUnsyncedDeletedBooks !== "function") return;
 
     const pending = storage.getUnsyncedDeletedBooks();
     if (!pending || pending.length === 0) return;
 
-    for (const entry of pending) {
-      if (!entry?.id) continue;
-      if (keepalive && typeof fetch === "function" && SUPABASE_URL && SUPABASE_ANON_KEY) {
-        const endpoint = `${SUPABASE_URL}/rest/v1/books?id=eq.${encodeURIComponent(entry.id)}`;
+    if (keepalive) {
+      const accessToken = getAccessToken();
+      if (!accessToken) return;
+      if (typeof fetch !== "function" || !SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+
+      for (const entry of pending) {
+        if (!entry?.id) continue;
+        const endpoint = `${SUPABASE_URL}/rest/v1/books?id=eq.${encodeURIComponent(entry.id)}&user_id=eq.${encodeURIComponent(userId)}`;
         const headers = {
           "apikey": SUPABASE_ANON_KEY,
-          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+          "Authorization": `Bearer ${accessToken}`,
           "Content-Type": "application/json",
           "Prefer": "return=minimal"
         };
         try {
           await fetch(endpoint, { method: "DELETE", keepalive: true, headers });
         } catch (_) {}
-        continue;
       }
+      return;
+    }
 
+    for (const entry of pending) {
+      if (!entry?.id) continue;
       try {
         await this._deleteBookInCloud(entry);
       } catch (err) {
@@ -619,7 +725,7 @@ export class SupabaseSync {
   }
 
   async _listStorageFolder(prefix = "") {
-    if (!supabase) return [];
+    if (!this.canSync() || !supabase) return [];
     const results = [];
     let offset = 0;
     const limit = 1000;
@@ -640,12 +746,21 @@ export class SupabaseSync {
   }
 
   async _removeStoragePaths(paths) {
-    if (!supabase || !Array.isArray(paths) || paths.length === 0) {
+    if (!this.canSync() || !supabase || !Array.isArray(paths) || paths.length === 0) {
       return { removedCount: 0, error: null };
     }
+    const userId = this.getCurrentUserId();
+    if (!userId) return { removedCount: 0, error: null };
+
     let removedCount = 0;
     let lastErr = null;
-    const uniquePaths = Array.from(new Set(paths.map(p => String(p || "").replace(/^\/+/, "")).filter(Boolean)));
+    const uniquePaths = Array.from(
+      new Set(
+        paths
+          .map(p => String(p || "").replace(/^\/+/, ""))
+          .filter(p => this._isUserScopedPath(userId, p))
+      )
+    );
     for (let i = 0; i < uniquePaths.length; i += 100) {
       const batch = uniquePaths.slice(i, i + 100);
       const { data, error } = await supabase.storage
@@ -661,10 +776,14 @@ export class SupabaseSync {
   }
 
   /**
-   * Odstraní soft-deleted řádky z tabulky books a osiřelé soubory z bucketu book-files (včetně legacy složek).
+   * Odstraní soft-deleted řádky z tabulky books a osiřelé soubory uživatele z bucketu book-files.
    */
   async cleanupOrphanedCloudFiles() {
-    if (!this.isOnline() || !supabase) {
+    if (!this.canSync() || !supabase) {
+      return { deletedRows: 0, deletedFiles: 0 };
+    }
+    const userId = this.getCurrentUserId();
+    if (!userId) {
       return { deletedRows: 0, deletedFiles: 0 };
     }
 
@@ -674,12 +793,14 @@ export class SupabaseSync {
     try {
       let res = await supabase
         .from("books")
-        .select("id, file_name, file_path, cover_path, is_deleted");
+        .select("id, file_name, file_path, cover_path, is_deleted")
+        .eq("user_id", userId);
 
       if (res.error && (this._isMissingIsDeletedColumnError(res.error) || this._isMissingExtendedColumnError(res.error))) {
         res = await supabase
           .from("books")
-          .select("id, file_name, file_path");
+          .select("id, file_name, file_path")
+          .eq("user_id", userId);
       }
 
       if (res.error) {
@@ -704,12 +825,13 @@ export class SupabaseSync {
         const softDeletedIds = softDeletedRows.map(r => r.id);
         const softDeletedPaths = [];
         for (const r of softDeletedRows) {
-          if (r.file_path) softDeletedPaths.push(r.file_path);
-          if (r.cover_path) softDeletedPaths.push(r.cover_path);
-          softDeletedPaths.push(`books/${r.id}.pdf`);
-          softDeletedPaths.push(`covers/${r.id}.jpg`);
-          softDeletedPaths.push(`covers/${r.id}.png`);
-          softDeletedPaths.push(`covers/${r.id}.webp`);
+          if (this._isUserScopedPath(userId, r.file_path)) softDeletedPaths.push(r.file_path);
+          if (this._isUserScopedPath(userId, r.cover_path)) softDeletedPaths.push(r.cover_path);
+          softDeletedPaths.push(this._buildUserBookPath(userId, r.id, "pdf"));
+          softDeletedPaths.push(this._buildUserBookPath(userId, r.id, "epub"));
+          softDeletedPaths.push(this._buildUserCoverPath(userId, r.id, "jpg"));
+          softDeletedPaths.push(this._buildUserCoverPath(userId, r.id, "png"));
+          softDeletedPaths.push(this._buildUserCoverPath(userId, r.id, "webp"));
         }
 
         if (softDeletedPaths.length > 0) {
@@ -721,12 +843,14 @@ export class SupabaseSync {
           await supabase
             .from("reading_sessions")
             .delete()
+            .eq("user_id", userId)
             .in("book_id", softDeletedIds);
         } catch (_) {}
 
         const { data: purgedRows, error: purgeErr } = await supabase
           .from("books")
           .delete()
+          .eq("user_id", userId)
           .in("id", softDeletedIds)
           .select("id");
 
@@ -750,74 +874,51 @@ export class SupabaseSync {
           const fn = String(b.file_name).trim();
           if (fn) {
             activeFileNames.add(fn);
-            activePaths.add(`${bid}/${fn}`);
           }
         }
-        if (b.file_path) {
-          activePaths.add(String(b.file_path).replace(/^\/+/, ""));
+        if (this._isUserScopedPath(userId, b.file_path)) {
+          activePaths.add(b.file_path);
         }
-        if (b.cover_path) {
-          activePaths.add(String(b.cover_path).replace(/^\/+/, ""));
+        if (this._isUserScopedPath(userId, b.cover_path)) {
+          activePaths.add(b.cover_path);
         }
-        activePaths.add(`books/${bid}.pdf`);
-        activePaths.add(`books/${bid}.epub`);
-        activePaths.add(`covers/${bid}.jpg`);
-        activePaths.add(`covers/${bid}.png`);
-        activePaths.add(`covers/${bid}.webp`);
+        activePaths.add(this._buildUserBookPath(userId, bid, "pdf"));
+        activePaths.add(this._buildUserBookPath(userId, bid, "epub"));
+        activePaths.add(this._buildUserCoverPath(userId, bid, "jpg"));
+        activePaths.add(this._buildUserCoverPath(userId, bid, "png"));
+        activePaths.add(this._buildUserCoverPath(userId, bid, "webp"));
       }
 
-      const isActiveFile = (fullPath, parentFolder, fileName) => {
+      const isActiveFile = (fullPath, folderType, fileName) => {
         if (activePaths.has(fullPath)) return true;
         const baseName = fileName.replace(/\.[^.]+$/, "");
-        if (parentFolder === "covers") {
+        if (folderType === "covers") {
           return activeIds.has(baseName);
         }
-        if (parentFolder === "books") {
+        if (folderType === "books") {
           return activeIds.has(baseName) || activeFileNames.has(fileName);
         }
-        if (parentFolder) {
-          return activeIds.has(parentFolder) || activeFileNames.has(fileName);
-        }
-        return activeIds.has(baseName) || activeFileNames.has(fileName);
+        return false;
       };
 
       const orphanedPaths = [];
-      const rootItems = await this._listStorageFolder("");
-      const legacyFolders = [];
-
-      for (const item of rootItems) {
-        if (!item || !item.name) continue;
-        const isFolder = item.id === null || !item.metadata;
-        if (isFolder) {
-          if (item.name !== "books" && item.name !== "covers") {
-            legacyFolders.push(item.name);
-          }
-        } else if (item.name !== ".emptyFolderPlaceholder") {
-          if (!isActiveFile(item.name, "", item.name)) {
-            orphanedPaths.push(item.name);
-          }
-        }
-      }
-
-      const scanSubfolder = async (folderName, skipPlaceholder = true) => {
-        const items = await this._listStorageFolder(folderName);
+      const scanSubfolder = async (folderType) => {
+        const folderPath = `${userId}/${folderType}`;
+        const items = await this._listStorageFolder(folderPath);
         for (const f of items) {
           if (!f || !f.name) continue;
           const isFolder = f.id === null || !f.metadata;
           if (isFolder) continue;
-          if (skipPlaceholder && f.name === ".emptyFolderPlaceholder") continue;
-          const fullPath = `${folderName}/${f.name}`;
-          if (!isActiveFile(fullPath, folderName, f.name)) {
+          if (f.name === ".emptyFolderPlaceholder") continue;
+          const fullPath = `${folderPath}/${f.name}`;
+          if (!isActiveFile(fullPath, folderType, f.name)) {
             orphanedPaths.push(fullPath);
           }
         }
       };
 
-      await scanSubfolder("books", true);
-      await scanSubfolder("covers", true);
-      for (const folder of legacyFolders) {
-        await scanSubfolder(folder, false);
-      }
+      await scanSubfolder("books");
+      await scanSubfolder("covers");
 
       if (orphanedPaths.length > 0) {
         const { removedCount, error: remErr } = await this._removeStoragePaths(orphanedPaths);
@@ -826,6 +927,8 @@ export class SupabaseSync {
         }
         deletedFilesCount += removedCount;
       }
+
+      this._markAutoCleanupCompleted(userId);
 
       if (deletedRowsCount > 0 || deletedFilesCount > 0) {
         console.log(
@@ -915,13 +1018,21 @@ export class SupabaseSync {
   }
 
   async _upsertBooksRow(row) {
-    let payload = { ...row };
+    if (!this.canSync() || !supabase) {
+      return { code: "UNAUTHENTICATED", message: "Not authenticated or offline" };
+    }
+    const userId = this.getCurrentUserId();
+    if (!userId) {
+      return { code: "UNAUTHENTICATED", message: "Missing user ID" };
+    }
+
+    let payload = { ...row, user_id: userId };
     if (!this._booksSchemaHasAnchorCols) payload = this._stripAnchorCols(payload);
     if (!this._booksSchemaHasBookmarksCol) payload = this._stripBookmarksCol(payload);
     if (!this._booksSchemaHasIsDeletedCol) payload = this._stripIsDeletedCol(payload);
     if (!this._booksSchemaHasExtendedCols) payload = this._stripExtendedCols(payload);
 
-    let { error } = await supabase.from("books").upsert(payload, { onConflict: "id" });
+    let { error } = await supabase.from("books").upsert(payload, { onConflict: "user_id,id" });
     for (let attempt = 0; attempt < 4 && error; attempt++) {
       let changed = false;
       if (this._isMissingAnchorColumnError(error) && this._booksSchemaHasAnchorCols) {
@@ -945,20 +1056,28 @@ export class SupabaseSync {
         changed = true;
       }
       if (!changed) break;
-      const retry = await supabase.from("books").upsert(payload, { onConflict: "id" });
+      const retry = await supabase.from("books").upsert(payload, { onConflict: "user_id,id" });
       error = retry.error;
     }
     return error || null;
   }
 
   async _updateBooksRow(bookId, patch) {
+    if (!this.canSync() || !supabase) {
+      return { code: "UNAUTHENTICATED", message: "Not authenticated or offline" };
+    }
+    const userId = this.getCurrentUserId();
+    if (!userId) {
+      return { code: "UNAUTHENTICATED", message: "Missing user ID" };
+    }
+
     let payload = { ...patch };
     if (!this._booksSchemaHasAnchorCols) payload = this._stripAnchorCols(payload);
     if (!this._booksSchemaHasBookmarksCol) payload = this._stripBookmarksCol(payload);
     if (!this._booksSchemaHasIsDeletedCol) payload = this._stripIsDeletedCol(payload);
     if (!this._booksSchemaHasExtendedCols) payload = this._stripExtendedCols(payload);
 
-    let { error } = await supabase.from("books").update(payload).eq("id", bookId);
+    let { error } = await supabase.from("books").update(payload).eq("user_id", userId).eq("id", bookId);
     for (let attempt = 0; attempt < 4 && error; attempt++) {
       let changed = false;
       if (this._isMissingAnchorColumnError(error) && this._booksSchemaHasAnchorCols) {
@@ -982,7 +1101,7 @@ export class SupabaseSync {
         changed = true;
       }
       if (!changed) break;
-      const retry = await supabase.from("books").update(payload).eq("id", bookId);
+      const retry = await supabase.from("books").update(payload).eq("user_id", userId).eq("id", bookId);
       error = retry.error;
     }
     return error || null;
@@ -1057,12 +1176,15 @@ export class SupabaseSync {
   }
 
   async uploadBookCover(bookId, coverDataUrl) {
-    if (!this.isOnline() || !supabase || !bookId || !coverDataUrl) return null;
+    if (!this.canSync() || !supabase || !bookId || !coverDataUrl) return null;
+    const userId = this.getCurrentUserId();
+    if (!userId) return null;
+
     const prepared = await this._createCoverThumbnailBlob(coverDataUrl);
     if (!prepared?.blob) return null;
 
     const coverHash = await computeFileHash(prepared.blob);
-    const coverPath = `covers/${bookId}.${prepared.ext}`;
+    const coverPath = this._buildUserCoverPath(userId, bookId, prepared.ext);
 
     const { error } = await supabase.storage
       .from(STORAGE_BUCKET)
@@ -1114,7 +1236,9 @@ export class SupabaseSync {
       }
     }
 
-    if (!this.isOnline() || !supabase) return false;
+    if (!this.canSync() || !supabase) return false;
+    const userId = this.getCurrentUserId();
+    if (!this._isUserScopedPath(userId, coverPath)) return false;
 
     const flightKey = `${bookId}::${coverPath}`;
     if (this._inFlightCoverDownloads.has(flightKey)) {
@@ -1252,12 +1376,15 @@ export class SupabaseSync {
    * Stáhne nejnovější pozici čtení pro konkrétní knihu ze Supabase (pro kontrolu před otevřením)
    */
   async fetchBookProgress(bookId, bookMeta = null) {
-    if (!this.isOnline() || !supabase || !bookId) return null;
+    if (!this.canSync() || !supabase || !bookId) return null;
+    const userId = this.getCurrentUserId();
+    if (!userId) return null;
 
     try {
       let { data, error } = await supabase
         .from("books")
         .select("*")
+        .eq("user_id", userId)
         .eq("id", bookId)
         .maybeSingle();
 
@@ -1265,6 +1392,7 @@ export class SupabaseSync {
         const alt = await supabase
           .from("books")
           .select("*")
+          .eq("user_id", userId)
           .eq("file_path", bookMeta.file_path)
           .maybeSingle();
         data = alt.data;
@@ -1319,7 +1447,7 @@ export class SupabaseSync {
    * Asynchronní aktualizace postupu čtení s koalescencí nebo okamžitým odesláním
    */
   syncProgress(bookId, progressData, { immediate = false, keepalive = false } = {}) {
-    if (!this.isOnline() || !bookId || !progressData) return;
+    if (!this.canSync() || !bookId || !progressData) return;
     if (this._isBookDeletedLocally(bookId)) return;
 
     if (this.progressDebounceTimer) {
@@ -1335,7 +1463,7 @@ export class SupabaseSync {
       this.progressDebounceTimer = setTimeout(() => {
         this.progressDebounceTimer = null;
         this.flushPendingProgress();
-      }, 250);
+      }, 1500);
     }
   }
 
@@ -1343,7 +1471,7 @@ export class SupabaseSync {
    * Okamžité odeslání čekajícího postupu čtení (s podporou keepalive pro zavření / background)
    */
   async flushPendingProgress({ bookId = null, keepalive = false } = {}) {
-    if (!this.isOnline() || !supabase) return;
+    if (!this.canSync() || !supabase) return;
 
     if (this.pendingProgress && this.pendingProgress.size > 0) {
       const targetIds = bookId
@@ -1389,14 +1517,20 @@ export class SupabaseSync {
   }
 
   async _sendProgressPatch(bookId, progressData, { keepalive = false } = {}) {
+    if (!this.canSync() || !supabase) return;
+    const userId = this.getCurrentUserId();
+    if (!userId) return;
+
     try {
       const patch = this._buildBookProgressPatch(progressData);
 
       if (keepalive && typeof fetch === "function" && SUPABASE_URL && SUPABASE_ANON_KEY) {
-        const endpoint = `${SUPABASE_URL}/rest/v1/books?id=eq.${encodeURIComponent(bookId)}`;
+        const accessToken = getAccessToken();
+        if (!accessToken) return;
+        const endpoint = `${SUPABASE_URL}/rest/v1/books?id=eq.${encodeURIComponent(bookId)}&user_id=eq.${encodeURIComponent(userId)}`;
         const headers = {
           "apikey": SUPABASE_ANON_KEY,
-          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+          "Authorization": `Bearer ${accessToken}`,
           "Content-Type": "application/json",
           "Prefer": "return=minimal"
         };
@@ -1418,10 +1552,10 @@ export class SupabaseSync {
         return;
       }
 
-      let { error } = await supabase.from("books").update(patch).eq("id", bookId);
+      let { error } = await supabase.from("books").update(patch).eq("user_id", userId).eq("id", bookId);
       if (error && this._isMissingAnchorColumnError(error)) {
         this._booksSchemaHasAnchorCols = false;
-        const retryRes = await supabase.from("books").update(this._stripAnchorCols(patch)).eq("id", bookId);
+        const retryRes = await supabase.from("books").update(this._stripAnchorCols(patch)).eq("user_id", userId).eq("id", bookId);
         error = retryRes.error;
       }
       if (error) {
@@ -1587,7 +1721,7 @@ export class SupabaseSync {
       this.saveLocalBookmarksState(bookId, merged.active, merged.deletedMap);
     }
 
-    if (pushIfChanged && merged.cloudChanged && this.isOnline() && this._booksSchemaHasBookmarksCol) {
+    if (pushIfChanged && merged.cloudChanged && this.canSync() && this._booksSchemaHasBookmarksCol) {
       this.pushBookBookmarks(bookId, merged.cloudPayload).catch(err => {
         console.warn("[SupabaseSync] Chyba při odesílání sloučených záložek:", err);
       });
@@ -1597,18 +1731,22 @@ export class SupabaseSync {
   }
 
   async pushBookBookmarks(bookId, cloudPayload = null, { keepalive = false } = {}) {
-    if (!bookId || !this.isOnline() || !supabase || !this._booksSchemaHasBookmarksCol) return;
+    if (!bookId || !this.canSync() || !supabase || !this._booksSchemaHasBookmarksCol) return;
+    const userId = this.getCurrentUserId();
+    if (!userId) return;
     const payload = Array.isArray(cloudPayload) ? cloudPayload : this._buildCloudBookmarksPayload(bookId);
 
     try {
       if (keepalive && typeof fetch === "function" && SUPABASE_URL && SUPABASE_ANON_KEY) {
-        const endpoint = `${SUPABASE_URL}/rest/v1/books?id=eq.${encodeURIComponent(bookId)}`;
+        const accessToken = getAccessToken();
+        if (!accessToken) return;
+        const endpoint = `${SUPABASE_URL}/rest/v1/books?id=eq.${encodeURIComponent(bookId)}&user_id=eq.${encodeURIComponent(userId)}`;
         await fetch(endpoint, {
           method: "PATCH",
           keepalive: true,
           headers: {
             "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+            "Authorization": `Bearer ${accessToken}`,
             "Content-Type": "application/json",
             "Prefer": "return=minimal"
           },
@@ -1629,13 +1767,13 @@ export class SupabaseSync {
   syncBookBookmarks(bookId) {
     if (!bookId) return;
     this.pendingBookmarks.add(bookId);
-    if (!this.isOnline() || !supabase || !this._booksSchemaHasBookmarksCol) return;
+    if (!this.canSync() || !supabase || !this._booksSchemaHasBookmarksCol) return;
 
     this.flushPendingBookmarks({ bookId }).catch(() => {});
   }
 
   async flushPendingBookmarks({ bookId = null, keepalive = false } = {}) {
-    if (!this.isOnline() || !supabase || !this._booksSchemaHasBookmarksCol) return;
+    if (!this.canSync() || !supabase || !this._booksSchemaHasBookmarksCol) return;
     if (!this.pendingBookmarks || this.pendingBookmarks.size === 0) return;
 
     const targetIds = bookId
@@ -1736,17 +1874,21 @@ export class SupabaseSync {
       const loserIds = losers.map(l => l.id).filter(Boolean);
       const loserPaths = losers.map(l => l.file_path).filter(Boolean);
 
-      try {
-        if (loserIds.length > 0) {
-          console.log(`[SupabaseSync] Mažu duplicitní řádky z tabulky books:`, loserIds);
-          await supabase.from("books").delete().in("id", loserIds);
+      const userId = this.getCurrentUserId();
+      if (this.canSync() && supabase && userId) {
+        try {
+          if (loserIds.length > 0) {
+            console.log(`[SupabaseSync] Mažu duplicitní řádky z tabulky books:`, loserIds);
+            await supabase.from("books").delete().eq("user_id", userId).in("id", loserIds);
+          }
+          const userLoserPaths = loserPaths.filter(p => this._isUserScopedPath(userId, p));
+          if (userLoserPaths.length > 0) {
+            console.log(`[SupabaseSync] Mažu duplicitní soubory ze Storage:`, userLoserPaths);
+            await supabase.storage.from(STORAGE_BUCKET).remove(userLoserPaths);
+          }
+        } catch (err) {
+          console.warn("[SupabaseSync] Varování při mazání duplikátů v cloudu:", err);
         }
-        if (loserPaths.length > 0) {
-          console.log(`[SupabaseSync] Mažu duplicitní soubory ze Storage:`, loserPaths);
-          await supabase.storage.from(STORAGE_BUCKET).remove(loserPaths);
-        }
-      } catch (err) {
-        console.warn("[SupabaseSync] Varování při mazání duplikátů v cloudu:", err);
       }
 
       resultList.push(winner);
@@ -1777,37 +1919,23 @@ export class SupabaseSync {
     if (!this.isOnline() || !supabase) {
       throw new Error("Zařízení je offline – knihu nelze stáhnout z cloudu.");
     }
+    const userId = this.getCurrentUserId();
+    if (!userId || !this.canSync()) {
+      return null;
+    }
 
     const downloadTask = (async () => {
       const isPdf = !!(book.isPdf || book.format === "pdf" || book.fileName?.toLowerCase().endsWith(".pdf") || book.file_path?.toLowerCase().endsWith(".pdf"));
       const finalFileName = book.fileName || book.file_name || `${book.id}.${isPdf ? "pdf" : "epub"}`;
-      let storagePath = book.file_path || (isPdf ? `books/${book.id}.pdf` : `${book.id}/${finalFileName}`);
-      if (!storagePath) {
-        storagePath = `books/${book.id}.${isPdf ? "pdf" : "epub"}`;
-      }
+      const fileType = isPdf ? "pdf" : "epub";
+      const storagePath = this._isUserScopedPath(userId, book.file_path)
+        ? book.file_path
+        : this._buildUserBookPath(userId, book.id, fileType);
 
       console.log(`[Supabase Sync] Lazy download souboru knihy "${book.title}" (${storagePath})...`);
-      let { data: blob, error: dlErr } = await supabase.storage
+      const { data: blob, error: dlErr } = await supabase.storage
         .from(STORAGE_BUCKET)
         .download(storagePath);
-
-      if ((dlErr || !blob) && storagePath.startsWith("books/")) {
-        const altPath = storagePath.replace(/^books\//, "");
-        const altRes = await supabase.storage.from(STORAGE_BUCKET).download(altPath);
-        if (!altRes.error && altRes.data) {
-          blob = altRes.data;
-          dlErr = null;
-          storagePath = altPath;
-        }
-      } else if ((dlErr || !blob) && !storagePath.startsWith("books/")) {
-        const altPath = `books/${storagePath}`;
-        const altRes = await supabase.storage.from(STORAGE_BUCKET).download(altPath);
-        if (!altRes.error && altRes.data) {
-          blob = altRes.data;
-          dlErr = null;
-          storagePath = altPath;
-        }
-      }
 
       if (dlErr || !blob) {
         throw new Error(dlErr?.message || `Soubor knihy (${storagePath}) nebyl v cloudovém úložišti nalezen.`);
@@ -1853,9 +1981,10 @@ export class SupabaseSync {
               }
               targetBookId = canonicalId;
               updatedBook.id = canonicalId;
-              canonicalStoragePath = `books/${canonicalId}.pdf`;
+              canonicalStoragePath = this._buildUserBookPath(userId, canonicalId, "pdf");
               updatedBook.file_path = storagePath;
               this._upsertBooksRow({
+                user_id: userId,
                 id: canonicalId,
                 title: updatedBook.title || "PDF Dokument",
                 author: updatedBook.author || "PDF Dokument",
@@ -1871,7 +2000,9 @@ export class SupabaseSync {
                 updated_at: new Date(getBookProgressTimestamp(updatedBook) || Date.now()).toISOString()
               }).then(async (upErr) => {
                 if (!upErr) {
-                  await supabase.from("books").delete().eq("id", oldId).catch(() => {});
+                  try {
+                    await supabase.from("books").delete().eq("user_id", userId).eq("id", oldId);
+                  } catch (_) {}
                 }
               }).catch(() => {});
             }
@@ -1967,7 +2098,10 @@ export class SupabaseSync {
   }
 
   async _backfillCloudMetadataAndCover(book, coverDataUrl = null) {
-    if (!this.isOnline() || !supabase || !book?.id || !this._booksSchemaHasExtendedCols) return;
+    if (!this.canSync() || !supabase || !book?.id || !this._booksSchemaHasExtendedCols) return;
+    const userId = this.getCurrentUserId();
+    if (!userId) return;
+
     const patch = {};
     if (book.author && book.author !== "Neznámý autor" && book.author !== "PDF Dokument") {
       patch.author = book.author;
@@ -1978,7 +2112,7 @@ export class SupabaseSync {
     if (book.totalChapters) patch.total_chapters = book.totalChapters;
     if (book.totalWords) patch.total_words = book.totalWords;
 
-    if (coverDataUrl && !book.cover_path) {
+    if (coverDataUrl && !this._isUserScopedPath(userId, book.cover_path)) {
       try {
         const up = await this.uploadBookCover(book.id, coverDataUrl);
         if (up) {
@@ -2006,6 +2140,10 @@ export class SupabaseSync {
     if (!this.isOnline() || !supabase) {
       this.setStatus("offline");
       return { success: false, reason: "offline" };
+    }
+    const userId = this.getCurrentUserId();
+    if (!userId || !this.canSync()) {
+      return { success: false, reason: "unauthenticated" };
     }
 
     if (this.isSyncing) {
@@ -2045,7 +2183,8 @@ export class SupabaseSync {
       // 2. Získat a deduplikovat lehká metadata knih ze Supabase DB
       const { data: rawCloudBooks, error: fetchErr } = await supabase
         .from("books")
-        .select("*");
+        .select("*")
+        .eq("user_id", userId);
 
       if (fetchErr) {
         throw fetchErr;
@@ -2146,7 +2285,9 @@ export class SupabaseSync {
             cloudBook.file_name?.toLowerCase().endsWith(".pdf") ||
             cloudBook.file_path?.toLowerCase().endsWith(".pdf");
           const finalFileName = cloudBook.file_name || `${cloudBook.id}.${isPdf ? "pdf" : "epub"}`;
-          const storagePath = cloudBook.file_path || (isPdf ? `books/${cloudBook.id}.pdf` : `${cloudBook.id}/${finalFileName}`);
+          const storagePath = this._isUserScopedPath(userId, cloudBook.file_path)
+            ? cloudBook.file_path
+            : this._buildUserBookPath(userId, cloudBook.id, isPdf ? "pdf" : "epub");
           const cloudProg = this.normalizeCloudBookProgress(cloudBook);
           const extractedHash = this._extractPdfHashFromCloudBook(cloudBook);
           const author = cloudBook.author || cloudBook.creator || (isPdf ? "PDF Dokument" : "Neznámý autor");
@@ -2286,7 +2427,7 @@ export class SupabaseSync {
 
           // Doplnit lehká metadata z cloudu pokud lokálně chybí
           let metaChanged = false;
-          if (cloudBook.file_path && !freshLocalBook.file_path) {
+          if (this._isUserScopedPath(userId, cloudBook.file_path) && freshLocalBook.file_path !== cloudBook.file_path) {
             freshLocalBook.file_path = cloudBook.file_path;
             metaChanged = true;
           }
@@ -2347,12 +2488,13 @@ export class SupabaseSync {
           if (localBook.id !== cloudBook.id && localBook.isPdf) {
             try {
               const cloudPatch = {
+                user_id: userId,
                 id: localBook.id,
                 title: freshLocalBook.title,
                 author: freshLocalBook.author || null,
                 file_name: freshLocalBook.fileName,
                 file_type: "pdf",
-                file_path: `books/${localBook.id}.pdf`,
+                file_path: this._buildUserBookPath(userId, localBook.id, "pdf"),
                 file_size: freshLocalBook.fileSize || null,
                 file_hash: freshLocalBook.fileHash || null,
                 cover_path: freshLocalBook.cover_path || null,
@@ -2367,7 +2509,7 @@ export class SupabaseSync {
               };
               const upErr = await this._upsertBooksRow(cloudPatch);
               if (!upErr) {
-                await supabase.from("books").delete().eq("id", cloudBook.id);
+                await supabase.from("books").delete().eq("user_id", userId).eq("id", cloudBook.id);
               }
               console.log(`[SupabaseSync] Sjednoceno ID v cloudu s lokálním: ${cloudBook.id} -> ${localBook.id}`);
             } catch (syncMigErr) {
@@ -2423,6 +2565,9 @@ export class SupabaseSync {
 
           const hasLocalFile = localBook.hasLocalFile || await storage.hasBookFile(localBook.id);
           if (hasLocalFile) {
+            if (localBook.isPendingSync === false) {
+              continue;
+            }
             console.log(`[SupabaseSync] Zálohuji lokální knihu "${localBook.title}" do cloudu...`);
             const res = await this.uploadBook(localBook);
             if (res?.success) {
@@ -2447,9 +2592,10 @@ export class SupabaseSync {
               is_deleted: true,
               updated_at: nowIso
             })
+            .eq("user_id", userId)
             .in("id", deletedIds);
           if (softDelErr && (softDelErr.code === "PGRST204" || softDelErr.code === "42703" || softDelErr.message?.includes("is_deleted"))) {
-            await supabase.from("reading_sessions").delete().in("id", deletedIds);
+            await supabase.from("reading_sessions").delete().eq("user_id", userId).in("id", deletedIds);
           }
         }
 
@@ -2482,7 +2628,7 @@ export class SupabaseSync {
       }
 
       await this.flushPendingBookDeletions();
-      if (!silent) {
+      if (!silent && this._shouldRunAutoCleanup(userId)) {
         await this.cleanupOrphanedCloudFiles();
       }
 
@@ -2502,15 +2648,21 @@ export class SupabaseSync {
   /**
    * Pomocná metoda pro bezpečný zápis do tabulky Supabase s automatickým fallbackem camelCase -> snake_case
    */
-  async _upsertRow(table, payload, conflictCol = "id") {
-    if (!this.isOnline() || !supabase) {
-      return { success: false, reason: "offline" };
+  async _upsertRow(table, payload, conflictCol = "user_id,id") {
+    if (!this.canSync() || !supabase) {
+      return { success: false, reason: !this.isOnline() ? "offline" : "unauthenticated" };
     }
-    let { error } = await supabase.from(table).upsert(payload, { onConflict: conflictCol });
+    const userId = this.getCurrentUserId();
+    if (!userId) {
+      return { success: false, reason: "unauthenticated" };
+    }
+    const scopedPayload = { ...payload, user_id: userId };
+
+    let { error } = await supabase.from(table).upsert(scopedPayload, { onConflict: conflictCol });
     if (error) {
       if (error.code === "PGRST204" || error.code === "42703" || error.message?.includes("column")) {
         const snakePayload = {};
-        for (const [k, v] of Object.entries(payload)) {
+        for (const [k, v] of Object.entries(scopedPayload)) {
           const snakeK = k.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
           snakePayload[snakeK] = v;
         }
@@ -2528,10 +2680,12 @@ export class SupabaseSync {
   /**
    * Odešle jednu validní relaci (>= 5 min) do Supabase (reading_sessions)
    * Striktně odesílá POUZE povolené sloupce databázového schématu reading_sessions:
-   * id, book_id, start_time, duration, words_read, avg_wpm, peak_wpm, intra_session_samples, is_deleted, updated_at
+   * user_id, id, book_id, start_time, duration, words_read, avg_wpm, peak_wpm, intra_session_samples, is_deleted, updated_at
    */
   async pushSingleSession(session) {
-    if (!this.isOnline() || !supabase || !session) return null;
+    if (!this.canSync() || !supabase || !session) return null;
+    const userId = this.getCurrentUserId();
+    if (!userId) return null;
     if (session.is_deleted === true || session.is_deleted === "true") return null;
 
     const deletedSet = new Set(typeof storage.getDeletedSessionIds === "function" ? storage.getDeletedSessionIds() : []);
@@ -2553,6 +2707,7 @@ export class SupabaseSync {
     const cleanSamples = Array.isArray(samples) ? samples : [];
 
     const payload = {
+      user_id: userId,
       id: String(session.sessionId || session.id),
       book_id: String(session.bookId || session.book_id || "unknown"),
       start_time: session.startTime || session.start_time || new Date(session.timestamp || Date.now()).toISOString(),
@@ -2565,11 +2720,11 @@ export class SupabaseSync {
       updated_at: session.updatedAt || session.updated_at || new Date().toISOString()
     };
 
-    let { error } = await supabase.from("reading_sessions").upsert(payload, { onConflict: "id" });
+    let { error } = await supabase.from("reading_sessions").upsert(payload, { onConflict: "user_id,id" });
     if (error && (error.code === "PGRST204" || error.code === "42703" || error.message?.includes("is_deleted"))) {
       const retryPayload = { ...payload };
       delete retryPayload.is_deleted;
-      const retryRes = await supabase.from("reading_sessions").upsert(retryPayload, { onConflict: "id" });
+      const retryRes = await supabase.from("reading_sessions").upsert(retryPayload, { onConflict: "user_id,id" });
       error = retryRes.error;
     }
     if (error) {
@@ -2584,8 +2739,12 @@ export class SupabaseSync {
    * Zabraňuje blokování UI a nadbytečným síťovým požadavkům
    */
   async pushMultipleSessions(sessions) {
-    if (!this.isOnline() || !supabase || !Array.isArray(sessions) || sessions.length === 0) {
-      return { success: false, reason: "invalid_input" };
+    if (!this.canSync() || !supabase || !Array.isArray(sessions) || sessions.length === 0) {
+      return { success: false, reason: !this.isOnline() ? "offline" : (!this.getCurrentUserId() ? "unauthenticated" : "invalid_input") };
+    }
+    const userId = this.getCurrentUserId();
+    if (!userId) {
+      return { success: false, reason: "unauthenticated" };
     }
 
     const deletedSet = new Set(typeof storage.getDeletedSessionIds === "function" ? storage.getDeletedSessionIds() : []);
@@ -2609,6 +2768,7 @@ export class SupabaseSync {
       const cleanSamples = Array.isArray(samples) ? samples : [];
 
       cleanPayloads.push({
+        user_id: userId,
         id: String(session.sessionId || session.id),
         book_id: String(session.bookId || session.book_id || "unknown"),
         start_time: session.startTime || session.start_time || new Date(session.timestamp || Date.now()).toISOString(),
@@ -2628,14 +2788,14 @@ export class SupabaseSync {
 
     for (let i = 0; i < cleanPayloads.length; i += 50) {
       const chunk = cleanPayloads.slice(i, i + 50);
-      let { error } = await supabase.from("reading_sessions").upsert(chunk, { onConflict: "id" });
+      let { error } = await supabase.from("reading_sessions").upsert(chunk, { onConflict: "user_id,id" });
       if (error && (error.code === "PGRST204" || error.code === "42703" || error.message?.includes("is_deleted"))) {
         const retryChunk = chunk.map(item => {
           const copy = { ...item };
           delete copy.is_deleted;
           return copy;
         });
-        const retryRes = await supabase.from("reading_sessions").upsert(retryChunk, { onConflict: "id" });
+        const retryRes = await supabase.from("reading_sessions").upsert(retryChunk, { onConflict: "user_id,id" });
         error = retryRes.error;
       }
       if (error) {
@@ -2651,7 +2811,7 @@ export class SupabaseSync {
    * Synchronizuje nově dokončenou relaci a přepočítané souhrnné statistiky do Supabase
    */
   async pushSessionAndStats(session) {
-    if (!this.isOnline() || !supabase || !session) return;
+    if (!this.canSync() || !supabase || !session) return;
     if (session.is_deleted === true || session.is_deleted === "true") return;
     const deletedSet = new Set(typeof storage.getDeletedSessionIds === "function" ? storage.getDeletedSessionIds() : []);
     const sid = String(session.sessionId ?? "").trim();
@@ -2702,6 +2862,10 @@ export class SupabaseSync {
     if (!this.isOnline() || !supabase) {
       return { success: false, reason: "offline" };
     }
+    const userId = this.getCurrentUserId();
+    if (!userId || !this.canSync()) {
+      return { success: false, reason: "unauthenticated" };
+    }
 
     try {
       const nowIso = new Date().toISOString();
@@ -2711,6 +2875,7 @@ export class SupabaseSync {
           is_deleted: true,
           updated_at: nowIso
         })
+        .eq("user_id", userId)
         .eq("id", targetId);
 
       // Fallback na hard delete pokud sloupec is_deleted v DB ještě neexistuje
@@ -2719,6 +2884,7 @@ export class SupabaseSync {
         const delRes = await supabase
           .from("reading_sessions")
           .delete()
+          .eq("user_id", userId)
           .eq("id", targetId);
         error = delRes.error;
       }
@@ -2742,10 +2908,12 @@ export class SupabaseSync {
   /**
    * Synchronizuje souhrnné statistiky čtení (reading_stats_summary) mezi zařízeními
    * Striktně odesílá POUZE povolené sloupce databázového schématu reading_stats_summary:
-   * id, total_words_read, total_reading_seconds, global_avg_wpm, streak_days, last_read_date, daily_minutes_map, updated_at
+   * user_id, id, total_words_read, total_reading_seconds, global_avg_wpm, streak_days, last_read_date, daily_minutes_map, updated_at
    */
   async syncStatsSummary({ overwriteCloud = false } = {}) {
-    if (!this.isOnline() || !supabase) return null;
+    if (!this.canSync() || !supabase) return null;
+    const userId = this.getCurrentUserId();
+    if (!userId) return null;
 
     try {
       const { ReadingTracker } = await import("./tracker.js?v=2.9.11");
@@ -2757,6 +2925,7 @@ export class SupabaseSync {
         const { data: cloudSummaryList, error: sumErr } = await supabase
           .from("reading_stats_summary")
           .select("*")
+          .eq("user_id", userId)
           .limit(1);
 
         if (sumErr) {
@@ -2807,6 +2976,7 @@ export class SupabaseSync {
       const lastReadDate = allDates.length > 0 ? allDates[allDates.length - 1] : storage.getLocalDateString();
 
       const summaryPayload = {
+        user_id: userId,
         id: "global",
         total_words_read: Math.round(Number(localStats.totalWords || 0)),
         total_reading_seconds: Math.round(Number(localStats.totalActiveTime || 0)),
@@ -2817,7 +2987,7 @@ export class SupabaseSync {
         updated_at: new Date().toISOString()
       };
 
-      const { error: upErr } = await supabase.from("reading_stats_summary").upsert(summaryPayload, { onConflict: "id" });
+      const { error: upErr } = await supabase.from("reading_stats_summary").upsert(summaryPayload, { onConflict: "user_id,id" });
       if (upErr) {
         console.warn("[SupabaseSync] Chyba při ukládání reading_stats_summary do cloudu:", upErr);
         return null;
@@ -2839,11 +3009,15 @@ export class SupabaseSync {
    * @returns {Promise<Array<Object>|null>}
    */
   async fetchCloudReadingSessions() {
-    if (!this.isOnline() || !supabase) return null;
+    if (!this.canSync() || !supabase) return null;
+    const userId = this.getCurrentUserId();
+    if (!userId) return null;
+
     try {
       const { data, error } = await supabase
         .from('reading_sessions')
         .select('*')
+        .eq('user_id', userId)
         .order('updated_at', { ascending: true })
         .limit(10000);
 
@@ -2865,7 +3039,9 @@ export class SupabaseSync {
    * @returns {Promise<Array>}
    */
   async pullReadingSessions(lastSyncTimestamp = null) {
-    if (!this.isOnline() || !supabase) return [];
+    if (!this.canSync() || !supabase) return [];
+    const userId = this.getCurrentUserId();
+    if (!userId) return [];
 
     // 0. Před stažením relací synchronizovat lokální tombstones (smazané relace) do Supabase jako is_deleted = true
     const deletedIds = typeof storage.getDeletedSessionIds === "function" ? storage.getDeletedSessionIds() : [];
@@ -2878,9 +3054,10 @@ export class SupabaseSync {
             is_deleted: true,
             updated_at: nowIso
           })
+          .eq("user_id", userId)
           .in("id", deletedIds);
         if (softDelErr && (softDelErr.code === "PGRST204" || softDelErr.code === "42703" || softDelErr.message?.includes("is_deleted"))) {
-          await supabase.from("reading_sessions").delete().in("id", deletedIds);
+          await supabase.from("reading_sessions").delete().eq("user_id", userId).in("id", deletedIds);
         }
       } catch (purgeErr) {
         console.warn("[SupabaseSync] Chyba při synchronizaci deletedIds do Supabase:", purgeErr);
@@ -2928,7 +3105,9 @@ export class SupabaseSync {
    * Hromadné nahrání lokálních relací, které ještě nejsou v cloudu, do tabulky reading_sessions
    */
   async syncLocalSessionsToCloud() {
-    if (!this.isOnline() || !supabase) return { uploaded: 0 };
+    if (!this.canSync() || !supabase) return { uploaded: 0 };
+    const userId = this.getCurrentUserId();
+    if (!userId) return { uploaded: 0 };
 
     try {
       const localSessions = await storage.getAllReadingSessions();
@@ -2936,12 +3115,14 @@ export class SupabaseSync {
 
       let { data: cloudSessionsRaw, error: sessErr } = await supabase
         .from("reading_sessions")
-        .select("id, updated_at, is_deleted");
+        .select("id, updated_at, is_deleted")
+        .eq("user_id", userId);
 
       if (sessErr && (sessErr.code === "PGRST204" || sessErr.code === "42703" || sessErr.message?.includes("is_deleted"))) {
         const fallbackRes = await supabase
           .from("reading_sessions")
-          .select("id, updated_at");
+          .select("id, updated_at")
+          .eq("user_id", userId);
         cloudSessionsRaw = fallbackRes.data;
         sessErr = fallbackRes.error;
       }
@@ -3036,7 +3217,9 @@ export class SupabaseSync {
    * Kompletní obousměrná synchronizace čtecích relací a statistik (reading_sessions & reading_stats_summary)
    */
   async syncReadingStatsAndSessions(lastSyncTimestamp = null) {
-    if (!this.isOnline() || !supabase) return { downloaded: 0, uploaded: 0, merged: 0 };
+    if (!this.canSync() || !supabase) return { downloaded: 0, uploaded: 0, merged: 0 };
+    const userId = this.getCurrentUserId();
+    if (!userId) return { downloaded: 0, uploaded: 0, merged: 0 };
 
     const result = { downloaded: 0, uploaded: 0, merged: 0 };
 
@@ -3050,9 +3233,10 @@ export class SupabaseSync {
             is_deleted: true,
             updated_at: nowIso
           })
+          .eq("user_id", userId)
           .in("id", deletedIds);
         if (softDelErr && (softDelErr.code === "PGRST204" || softDelErr.code === "42703" || softDelErr.message?.includes("is_deleted"))) {
-          await supabase.from("reading_sessions").delete().in("id", deletedIds);
+          await supabase.from("reading_sessions").delete().eq("user_id", userId).in("id", deletedIds);
         }
       }
 
@@ -3089,7 +3273,10 @@ export class SupabaseSync {
    * Označí všechny relace v cloudu jako is_deleted = true a vynuluje reading_stats_summary
    */
   async clearCloudReadingStats(sessionIds = null) {
-    if (!this.isOnline() || !supabase) return false;
+    if (!this.canSync() || !supabase) return false;
+    const userId = this.getCurrentUserId();
+    if (!userId) return false;
+
     try {
       const nowIso = new Date().toISOString();
 
@@ -3100,11 +3287,12 @@ export class SupabaseSync {
           is_deleted: true,
           updated_at: nowIso
         })
+        .eq("user_id", userId)
         .neq("is_deleted", true);
 
       // Fallback na hard delete, pokud sloupec is_deleted ještě neexistuje
       if (updateErr && (updateErr.code === "PGRST204" || updateErr.code === "42703" || updateErr.message?.includes("is_deleted"))) {
-        const { error: delErr } = await supabase.from("reading_sessions").delete().neq("id", "");
+        const { error: delErr } = await supabase.from("reading_sessions").delete().eq("user_id", userId).neq("id", "");
         if (delErr) {
           console.warn("[SupabaseSync] Chyba při mazání reading_sessions v cloudu:", delErr);
         }
@@ -3117,6 +3305,7 @@ export class SupabaseSync {
       } catch (_) {}
 
       const resetSummary = {
+        user_id: userId,
         id: "global",
         total_words_read: 0,
         total_reading_seconds: 0,
@@ -3126,7 +3315,7 @@ export class SupabaseSync {
         daily_minutes_map: {},
         updated_at: nowIso
       };
-      await supabase.from("reading_stats_summary").upsert(resetSummary, { onConflict: "id" });
+      await supabase.from("reading_stats_summary").upsert(resetSummary, { onConflict: "user_id,id" });
       try {
         localStorage.setItem("reading_stats_summary", JSON.stringify(resetSummary));
       } catch (_) {}
