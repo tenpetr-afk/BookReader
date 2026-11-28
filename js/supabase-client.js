@@ -64,8 +64,9 @@ function initSupabaseClient() {
   try {
     return createClientFn(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
-        persistSession: false,
-        autoRefreshToken: false
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
       }
     });
   } catch (err) {

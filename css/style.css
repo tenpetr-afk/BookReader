@@ -612,7 +612,7 @@ body {
     justify-content: space-between;
     gap: 0.5rem;
     width: 100%;
-    overflow: hidden;
+    overflow: visible;
     box-sizing: border-box;
   }
 
@@ -635,7 +635,8 @@ body {
 
   .library-actions #btn-cloud-sync,
   .library-actions #btn-toggle-stats-lib,
-  .library-actions #btn-toggle-settings-lib {
+  .library-actions #btn-toggle-settings-lib,
+  .library-actions #btn-account-menu {
     width: 44px;
     padding: 0;
   }
@@ -694,7 +695,8 @@ body {
 
   .library-actions #btn-cloud-sync,
   .library-actions #btn-toggle-stats-lib,
-  .library-actions #btn-toggle-settings-lib {
+  .library-actions #btn-toggle-settings-lib,
+  .library-actions #btn-account-menu {
     width: 40px;
   }
 
@@ -5913,6 +5915,8 @@ body.ui-liquid-glass .pill-scrubber-tooltip,
 body.ui-liquid-glass .drawer-panel,
 body.ui-liquid-glass #settings-drawer,
 body.ui-liquid-glass #stats-modal .modal-content,
+body.ui-liquid-glass .auth-modal-content,
+body.ui-liquid-glass .account-popover,
 body.ui-liquid-glass .liquid-glass-badge,
 body.ui-liquid-glass .btn-back-library,
 body.ui-liquid-glass .btn-bookmark-toggle,
@@ -5926,6 +5930,8 @@ body.ui-liquid-glass #footer-book-pages {
 body.ui-liquid-glass .drawer-panel *:not(.font-dropdown-menu):not(.lq-slider-value-badge),
 body.ui-liquid-glass #settings-drawer *:not(.font-dropdown-menu):not(.lq-slider-value-badge),
 body.ui-liquid-glass #stats-modal .modal-content *:not(.lq-slider-value-badge),
+body.ui-liquid-glass .auth-modal-content *:not(.lq-slider-value-badge),
+body.ui-liquid-glass .account-popover *,
 body.ui-liquid-glass .ruler-quick-popover *:not(.lq-slider-value-badge) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -7447,6 +7453,426 @@ body.ui-liquid-glass .btn-reader-menu-fab svg,
 body.ui-liquid-glass .split-pill-btn svg,
 body.ui-liquid-glass .btn-close-drawer svg {
   filter: none;
+}
+
+/* ==========================================================================
+   Autentizace, účet uživatele a cloudová kvóta (Auth & Account Popover)
+   ========================================================================== */
+
+.account-menu-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.btn-account-menu {
+  gap: 0.45rem;
+  padding: 0.52rem 0.9rem 0.52rem 0.62rem;
+}
+
+.account-avatar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.account-popover {
+  position: absolute;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  width: 295px;
+  max-width: calc(100vw - 1.5rem);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  padding: 1rem;
+  z-index: 1500;
+  color: var(--text-main);
+  animation: modalEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.account-popover-header {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 0.8rem;
+}
+
+.account-popover-user-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 0.2rem;
+}
+
+.account-popover-email {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-main);
+  word-break: break-all;
+}
+
+.account-quota-section {
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.account-quota-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.account-quota-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.account-quota-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.account-quota-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--bg-secondary);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+.account-quota-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--color-primary), #60a5fa);
+  transition: width 0.3s ease, background 0.25s ease;
+}
+
+.account-quota-fill.is-warning {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.account-quota-fill.is-danger {
+  background: linear-gradient(90deg, #ef4444, #f87171);
+}
+
+.account-popover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.account-popover-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.58rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+}
+
+.account-popover-btn:hover {
+  background: var(--bg-hover);
+}
+
+.account-popover-btn:active {
+  transform: scale(0.98);
+}
+
+.account-popover-btn-danger {
+  color: var(--color-danger);
+}
+
+.account-popover-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.1);
+}
+
+/* Auth Modály (Přihlášení & Nastavení/Změna hesla) */
+.auth-modal-overlay {
+  z-index: 2600;
+}
+
+.auth-password-modal-overlay {
+  z-index: 2700;
+}
+
+.auth-modal-content {
+  max-width: 430px;
+}
+
+.auth-modal-header {
+  padding: 1.25rem 1.5rem;
+}
+
+.auth-modal-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.auth-modal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.auth-modal-subtitle {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+  line-height: 1.35;
+}
+
+.auth-modal-body {
+  padding: 1.4rem 1.5rem 1.5rem;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.auth-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-input {
+  width: 100%;
+  padding: 0.68rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.95rem;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+.auth-input-with-toggle {
+  padding-right: 2.65rem;
+}
+
+.auth-input::placeholder {
+  color: var(--text-subtle);
+}
+
+.auth-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+  background: var(--bg-surface);
+}
+
+.auth-password-toggle {
+  position: absolute;
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.auth-password-toggle:hover {
+  color: var(--text-main);
+  background: var(--bg-hover);
+}
+
+.auth-error-message {
+  padding: 0.68rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.32);
+  color: #dc2626;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+[data-theme="dark"] .auth-error-message,
+[data-theme="oled"] .auth-error-message,
+[data-theme="espresso"] .auth-error-message {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.38);
+}
+
+.auth-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 0.2rem;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 0.72rem 1.25rem;
+}
+
+.auth-modal-actions .auth-submit-btn {
+  width: auto;
+  flex: 1;
+}
+
+.auth-submit-btn:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.auth-invite-note {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* Liquid Glass podpora pro účet, popover a auth modály */
+body.ui-liquid-glass .account-popover {
+  background: var(--lq-panel-bg) !important;
+  backdrop-filter: var(--lq-panel-blur) !important;
+  -webkit-backdrop-filter: var(--lq-panel-blur) !important;
+  border: 1px solid var(--lq-glass-border) !important;
+  border-top-color: var(--lq-glass-border-top) !important;
+  border-bottom-color: var(--lq-glass-border-bottom, var(--lq-glass-border)) !important;
+  box-shadow: var(--lq-glass-rim), var(--lq-glass-shadow-hover) !important;
+  border-radius: 22px !important;
+  color: var(--lq-glass-text) !important;
+}
+
+body.ui-liquid-glass .account-popover-header,
+body.ui-liquid-glass .account-quota-section {
+  border-bottom-color: var(--lq-glass-divider) !important;
+}
+
+body.ui-liquid-glass .account-popover-user-label,
+body.ui-liquid-glass .account-quota-title,
+body.ui-liquid-glass .auth-modal-subtitle,
+body.ui-liquid-glass .auth-invite-note {
+  color: var(--lq-glass-muted) !important;
+}
+
+body.ui-liquid-glass .account-popover-email,
+body.ui-liquid-glass .account-quota-text,
+body.ui-liquid-glass .auth-label {
+  color: var(--lq-glass-text) !important;
+}
+
+body.ui-liquid-glass .account-quota-bar {
+  background: var(--lq-glass-track-bg) !important;
+  border-color: var(--lq-glass-border) !important;
+}
+
+body.ui-liquid-glass .account-popover-btn {
+  color: var(--lq-glass-text) !important;
+  border-radius: 12px !important;
+}
+
+body.ui-liquid-glass .account-popover-btn:hover {
+  background: var(--lq-glass-track-bg) !important;
+}
+
+body.ui-liquid-glass .account-popover-btn-danger {
+  color: #ef4444 !important;
+}
+
+[data-theme="dark"] body.ui-liquid-glass .account-popover-btn-danger,
+[data-theme="oled"] body.ui-liquid-glass .account-popover-btn-danger,
+[data-theme="espresso"] body.ui-liquid-glass .account-popover-btn-danger {
+  color: #f87171 !important;
+}
+
+body.ui-liquid-glass .account-popover-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.14) !important;
+}
+
+body.ui-liquid-glass .auth-modal-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(15, 23, 42, 0.34) !important;
+}
+
+body.ui-liquid-glass .auth-modal-content .modal-header {
+  border-bottom-color: var(--lq-glass-divider) !important;
+}
+
+body.ui-liquid-glass .auth-input {
+  background: var(--lq-glass-track-bg) !important;
+  border-color: var(--lq-glass-border) !important;
+  color: var(--lq-glass-text) !important;
+  border-radius: 12px !important;
+}
+
+body.ui-liquid-glass .auth-input:focus {
+  border-color: var(--color-primary) !important;
+  background: var(--lq-glass-bg-hover) !important;
+}
+
+body.ui-liquid-glass .auth-password-toggle {
+  color: var(--lq-glass-muted) !important;
+}
+
+body.ui-liquid-glass .auth-password-toggle:hover {
+  color: var(--lq-glass-text) !important;
+  background: var(--lq-glass-track-bg) !important;
 }
 
 

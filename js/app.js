@@ -16,6 +16,17 @@ import { PDFLoader } from "./pdf-loader.js?v=2.9.11";
 import { tracker, ReadingTracker } from "./tracker.js?v=2.9.11";
 import { ReadingRuler } from "./ruler.js?v=2.9.11";
 import { StatsCharts } from "./charts.js?v=2.9.11";
+import {
+  initAuth,
+  signInWithEmail,
+  updatePassword,
+  signOut,
+  getCurrentUser,
+  getAccessToken,
+  fetchQuotaStatus,
+  hasOfflinePersistedSession,
+  translateAuthError
+} from "./auth.js?v=2.9.11";
 import { supabaseSync } from "./supabase-sync.js?v=2.9.11";
 import { supabase } from "./supabase-client.js?v=2.9.11";
 import * as TextParser from "./text-parser.js?v=2.9.11";
@@ -94,6 +105,12 @@ export class LuminaApp {
     // Stavové proměnné pro navigaci a stránkování grafů statistik
     this._dailyChartWeekOffset = 0;
     this._wpmChartBatchOffset = 0;
+
+    // Stav autentizace a cloudové kvóty
+    this._isPasswordOnboarding = false;
+    this._lastQuotaStatus = null;
+    this._isOfflinePersistedReading = false;
+    this._initialSyncTriggeredForUserId = null;
 
     // DOM elementy
     this.dom = {};
@@ -176,6 +193,38 @@ export class LuminaApp {
       this.updateSyncUI("idle");
     }
 
+    // 4b. Inicializace autentizace (Supabase Auth) před obnovením relace a synchronizací s cloudem
+    let authState = null;
+    try {
+      authState = await initAuth({
+        onAuthChange: (event, session) => {
+          this.handleAuthStateChange(event, session);
+        },
+        onPasswordSetupRequired: (flowType) => {
+          this.openPasswordModal(flowType || "invite");
+        }
+      });
+    } catch (authErr) {
+      console.warn("[LuminaApp] Chyba při inicializaci autentizace:", authErr);
+    }
+
+    const authUser = authState?.user || getCurrentUser();
+    const canReadOffline = Boolean(!navigator.onLine && (authUser || authState?.offlinePersisted || hasOfflinePersistedSession()));
+    this._isOfflinePersistedReading = Boolean(!authUser && canReadOffline);
+    this.updateAccountUI(authUser);
+
+    if (!authUser && !canReadOffline) {
+      this.openLoginModal();
+      if (authState?.initialError) {
+        this.setAuthError(this.dom.authLoginError, translateAuthError(authState.initialError, "link"));
+      }
+    } else {
+      this.closeLoginModal();
+      if (authUser && navigator.onLine) {
+        this.refreshAccountQuota();
+      }
+    }
+
     // 5. Okamžité načtení lokálních knih z IndexedDB a vykreslení knihovny (bez blokování cloudem)
     let books = [];
     try {
@@ -198,11 +247,11 @@ export class LuminaApp {
       });
     } catch (_) {}
 
-    // 7. Zkontrolovat naposledy čtenou knihu a obnovit stav čtení při znovunačtení (pouze pokud je lokálně v IndexedDB)
+    // 7. Zkontrolovat naposledy čtenou knihu a obnovit stav čtení při znovunačtení (pouze při potvrzeném přihlášení nebo offline session)
     try {
       const lastBookId = storage.getLastActiveBookId();
       const activeView = localStorage.getItem("lumina_active_view");
-      if (lastBookId && books && books.some(b => b.id === lastBookId)) {
+      if ((authUser || canReadOffline) && lastBookId && books && books.some(b => b.id === lastBookId)) {
         if (activeView === "reader") {
           const hasLocalFile = await storage.hasBookFile(lastBookId);
           if (hasLocalFile) {
@@ -216,22 +265,14 @@ export class LuminaApp {
       console.warn("[LuminaApp] Chyba při obnovení rozečtené knihy:", restoreErr);
     }
 
-    // 8. Bezpečná a tichá asynchronní synchronizace metadat s cloudem v pozadí (neblokující, bez stahování souborů)
+    // 8. Bezpečná a tichá asynchronní synchronizace metadat s cloudem v pozadí (pouze po potvrzení přihlášeného uživatele)
     try {
       setTimeout(() => {
         try {
-          if (supabaseSync && typeof supabaseSync.isOnline === "function" && supabaseSync.isOnline()) {
-            this.syncWithCloud(false).then(async (res) => {
-              const s = res?.stats;
-              if (s && ((books.length === 0 && (s.metadataSynced > 0 || s.downloaded > 0)) || s.coversDownloaded > 0 || s.deletedFromCloud > 0)) {
-                await this.renderLibrary();
-              }
-            }).catch(err => {
-              console.warn("[LuminaApp] Chyba při tiché synchronizaci na pozadí:", err);
-              this.updateSyncUI("idle");
-            });
+          if (this.isAuthenticatedSession() && supabaseSync && typeof supabaseSync.isOnline === "function" && supabaseSync.isOnline()) {
+            this.triggerInitialCloudSync(books);
           } else {
-            this.updateSyncUI("idle");
+            this.updateSyncUI(navigator.onLine ? "idle" : "offline");
           }
         } catch (_) {
           this.updateSyncUI("idle");
@@ -547,6 +588,35 @@ export class LuminaApp {
       searchResultsInfo: document.getElementById("search-results-info"),
       searchResultsList: document.getElementById("search-results-list"),
 
+      // Účet a autentizace
+      accountMenuWrapper: document.getElementById("account-menu-wrapper"),
+      btnAccountMenu: document.getElementById("btn-account-menu"),
+      accountAvatarBadge: document.getElementById("account-avatar-badge"),
+      accountBtnLabel: document.getElementById("account-btn-label"),
+      accountPopover: document.getElementById("account-popover"),
+      accountUserEmail: document.getElementById("account-user-email"),
+      accountQuotaText: document.getElementById("account-quota-text"),
+      accountQuotaBar: document.getElementById("account-quota-bar"),
+      accountQuotaFill: document.getElementById("account-quota-fill"),
+      btnAccountChangePassword: document.getElementById("btn-account-change-password"),
+      btnAccountSignOut: document.getElementById("btn-account-sign-out"),
+      authLoginModal: document.getElementById("auth-login-modal"),
+      authLoginForm: document.getElementById("auth-login-form"),
+      authLoginEmail: document.getElementById("auth-login-email"),
+      authLoginPassword: document.getElementById("auth-login-password"),
+      authLoginError: document.getElementById("auth-login-error"),
+      authLoginSubmit: document.getElementById("auth-login-submit"),
+      authPasswordModal: document.getElementById("auth-password-modal"),
+      authPasswordTitle: document.getElementById("auth-password-title"),
+      authPasswordSubtitle: document.getElementById("auth-password-subtitle"),
+      btnClosePasswordModal: document.getElementById("btn-close-password-modal"),
+      btnCancelPasswordModal: document.getElementById("btn-cancel-password-modal"),
+      authPasswordForm: document.getElementById("auth-password-form"),
+      authNewPassword: document.getElementById("auth-new-password"),
+      authConfirmPassword: document.getElementById("auth-confirm-password"),
+      authPasswordError: document.getElementById("auth-password-error"),
+      authPasswordSubmit: document.getElementById("auth-password-submit"),
+
       // Notifikace / Toast
       toast: document.getElementById("toast-notification")
     };
@@ -559,11 +629,14 @@ export class LuminaApp {
   isInteractiveOrUiElement(target) {
     if (!target || !target.closest) return false;
     return !!target.closest(
-      'header, nav, footer, .paged-footer-bar, .reading-scrubber, .modal, .modal-content, .settings-modal, .stats-modal, .dropdown, .font-dropdown-menu, button, input, select, textarea, [role="button"], [role="dialog"], [role="slider"], .drawer-panel, .drawer-backdrop, .modal-overlay, .ruler-quick-popover, .ruler-btn-group, #ruler-toggle-btn, #ruler-split-pill, .split-pill-btn, #btn-toggle-ruler, #btn-ruler-quick-menu, #btn-reader-menu-fab, #reader-floating-dock, .reader-floating-dock, .dock-action-row, .dock-action-btn, #footer-remaining-chapter, #footer-book-pages, .footer-actions-group'
+      'header, nav, footer, .paged-footer-bar, .reading-scrubber, .modal, .modal-content, .settings-modal, .stats-modal, .dropdown, .font-dropdown-menu, button, input, select, textarea, [role="button"], [role="dialog"], [role="slider"], .drawer-panel, .drawer-backdrop, .modal-overlay, .ruler-quick-popover, .ruler-btn-group, #ruler-toggle-btn, #ruler-split-pill, .split-pill-btn, #btn-toggle-ruler, #btn-ruler-quick-menu, #btn-reader-menu-fab, #reader-floating-dock, .reader-floating-dock, .dock-action-row, .dock-action-btn, #footer-remaining-chapter, #footer-book-pages, .footer-actions-group, .account-menu-wrapper, .account-popover, .auth-modal-overlay'
     );
   }
 
   isAnyModalOrMenuOpen() {
+    if (this.dom.authLoginModal?.classList.contains("open")) return true;
+    if (this.dom.authPasswordModal?.classList.contains("open")) return true;
+    if (this.dom.accountPopover && !this.dom.accountPopover.classList.contains("is-hidden")) return true;
     if (this.dom.settingsDrawer?.classList.contains("open")) return true;
     if (this.dom.tocDrawer?.classList.contains("open")) return true;
     if (this.dom.searchDrawer?.classList.contains("open")) return true;
@@ -2426,7 +2499,11 @@ export class LuminaApp {
       document.getElementById("footer-scrubber-slot"),
       document.getElementById("pill-scrubber-container"),
       document.getElementById("ruler-quick-popover"),
-      document.getElementById("font-dropdown-menu")
+      document.getElementById("font-dropdown-menu"),
+      document.getElementById("account-menu-wrapper"),
+      document.getElementById("account-popover"),
+      document.getElementById("auth-login-modal"),
+      document.getElementById("auth-password-modal")
     ].filter(Boolean);
 
     uiContainers.forEach((container) => {
@@ -2474,6 +2551,8 @@ export class LuminaApp {
     if (this.dom.btnCloudSync) {
       this.dom.btnCloudSync.addEventListener("click", () => this.handleManualCloudSync());
     }
+
+    this.bindAuthEvents();
 
     if (this.dom.btnToggleToc) {
       this.dom.btnToggleToc.addEventListener("click", (e) => {
@@ -3720,6 +3799,21 @@ export class LuminaApp {
       const isReader = this.currentBook && !this.dom.viewReader.classList.contains("is-hidden");
 
       if (e.key === "Escape") {
+        if (this.dom.authLoginModal && this.dom.authLoginModal.classList.contains("open")) {
+          return;
+        }
+        if (this.dom.authPasswordModal && this.dom.authPasswordModal.classList.contains("open")) {
+          if (!this._isPasswordOnboarding) {
+            e.preventDefault();
+            this.closePasswordModal();
+          }
+          return;
+        }
+        if (this.dom.accountPopover && !this.dom.accountPopover.classList.contains("is-hidden")) {
+          e.preventDefault();
+          this.closeAccountPopover();
+          return;
+        }
         if (this.dom.searchDrawer && this.dom.searchDrawer.classList.contains("open")) {
           e.preventDefault();
           this.closeDrawer("search");
@@ -4844,7 +4938,9 @@ export class LuminaApp {
 
   async loadLibrary() {
     try {
-      await supabaseSync.syncAll({ silent: true });
+      if (this.isAuthenticatedSession()) {
+        await supabaseSync.syncAll({ silent: true });
+      }
     } catch (e) {
       console.warn("[Supabase Sync] Chyba při načítání knihovny z cloudu:", e);
     }
@@ -5155,6 +5251,9 @@ export class LuminaApp {
 
     // Globální posluchač události dokončení synchronizace a rekonsiliace relací
     window.addEventListener("lumina-sync-completed", async (e) => {
+      if (this.isAuthenticatedSession()) {
+        this.refreshAccountQuota();
+      }
       const isReaderActive = this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden");
       const isStatsModalOpen = this.dom.statsModal && this.dom.statsModal.classList.contains("open");
       if (!isReaderActive || isStatsModalOpen) {
@@ -5230,6 +5329,11 @@ export class LuminaApp {
   }
 
   async handleManualCloudSync() {
+    if (!this.isAuthenticatedSession()) {
+      this.showToast("Pro cloudovou synchronizaci se prosím přihlaste.", "info");
+      this.openLoginModal();
+      return;
+    }
     this.showToast("Synchronizuji metadata a postup s cloudem...", "info");
     const res = await supabaseSync.syncAll();
     if (res?.success) {
@@ -5265,6 +5369,10 @@ export class LuminaApp {
   }
 
   async syncWithCloud(interactive = false) {
+    if (!this.isAuthenticatedSession()) {
+      this.updateSyncUI(navigator.onLine ? "idle" : "offline");
+      return { success: false, reason: "unauthenticated" };
+    }
     try {
       const res = await supabaseSync.syncAll({ silent: !interactive });
       if (res?.success) {
@@ -9929,6 +10037,465 @@ export class LuminaApp {
 
   closeStatsModal() {
     if (this.dom.statsModal) this.dom.statsModal.classList.remove("open");
+  }
+
+  // --- AUTENTIZACE, ÚČET A CLOUD KVÓTA ---
+
+  isAuthenticatedSession() {
+    return Boolean(getCurrentUser() && getAccessToken());
+  }
+
+  bindAuthEvents() {
+    if (this.dom.btnAccountMenu) {
+      this.dom.btnAccountMenu.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.toggleAccountPopover();
+      });
+    }
+
+    if (this.dom.btnAccountChangePassword) {
+      this.dom.btnAccountChangePassword.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.closeAccountPopover();
+        this.openPasswordModal("change");
+      });
+    }
+
+    if (this.dom.btnAccountSignOut) {
+      this.dom.btnAccountSignOut.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.handleSignOut();
+      });
+    }
+
+    document.addEventListener("click", (e) => {
+      if (!this.dom.accountPopover || this.dom.accountPopover.classList.contains("is-hidden")) return;
+      if (this.dom.accountMenuWrapper && !this.dom.accountMenuWrapper.contains(e.target)) {
+        this.closeAccountPopover();
+      }
+    });
+
+    if (this.dom.authLoginForm) {
+      this.dom.authLoginForm.addEventListener("submit", (e) => this.handleLoginSubmit(e));
+    }
+
+    if (this.dom.authPasswordForm) {
+      this.dom.authPasswordForm.addEventListener("submit", (e) => this.handlePasswordSubmit(e));
+    }
+
+    if (this.dom.btnClosePasswordModal) {
+      this.dom.btnClosePasswordModal.addEventListener("click", () => this.closePasswordModal());
+    }
+
+    if (this.dom.btnCancelPasswordModal) {
+      this.dom.btnCancelPasswordModal.addEventListener("click", () => this.closePasswordModal());
+    }
+
+    if (this.dom.authPasswordModal) {
+      this.dom.authPasswordModal.addEventListener("click", (e) => {
+        if (e.target === this.dom.authPasswordModal && !this._isPasswordOnboarding) {
+          this.closePasswordModal();
+        }
+      });
+    }
+
+    // Přepínání viditelnosti hesla v přihlašovacím a heslovém modálu
+    document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-toggle-password");
+        const input = targetId ? document.getElementById(targetId) : null;
+        if (!input) return;
+        const willShow = input.type === "password";
+        input.type = willShow ? "text" : "password";
+        btn.setAttribute("aria-pressed", willShow ? "true" : "false");
+        btn.setAttribute("aria-label", willShow ? "Skrýt heslo" : "Zobrazit heslo");
+        const eyeOpen = btn.querySelector(".icon-eye-open");
+        const eyeClosed = btn.querySelector(".icon-eye-closed");
+        if (eyeOpen) eyeOpen.classList.toggle("is-hidden", willShow);
+        if (eyeClosed) eyeClosed.classList.toggle("is-hidden", !willShow);
+      });
+    });
+
+    window.addEventListener("online", () => {
+      const user = getCurrentUser();
+      if (user) {
+        this._isOfflinePersistedReading = false;
+        this.refreshAccountQuota();
+      }
+    });
+  }
+
+  handleAuthStateChange(event, session) {
+    const user = session?.user ?? null;
+    this.updateAccountUI(user);
+
+    if (user) {
+      this._isOfflinePersistedReading = false;
+      this.closeLoginModal();
+
+      if (this._isAppReady && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
+        if (navigator.onLine) {
+          this.refreshAccountQuota();
+          if (this._initialSyncTriggeredForUserId !== user.id) {
+            this.triggerInitialCloudSync();
+          }
+        }
+      }
+      return;
+    }
+
+    const canReadOffline = Boolean(!navigator.onLine && hasOfflinePersistedSession());
+    if (canReadOffline) {
+      this._isOfflinePersistedReading = true;
+      return;
+    }
+
+    this._isOfflinePersistedReading = false;
+    this._initialSyncTriggeredForUserId = null;
+    this._lastQuotaStatus = null;
+    this.closeAccountPopover();
+    this.closePasswordModal(true);
+
+    if (this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden")) {
+      this.showLibraryView();
+    }
+    this.openLoginModal();
+  }
+
+  async triggerInitialCloudSync(initialBooks = null) {
+    const user = getCurrentUser();
+    if (!user || !supabaseSync || typeof supabaseSync.isOnline !== "function" || !supabaseSync.isOnline()) {
+      return;
+    }
+    if (this._initialSyncTriggeredForUserId === user.id) return;
+    this._initialSyncTriggeredForUserId = user.id;
+
+    try {
+      const localBooks = Array.isArray(initialBooks) ? initialBooks : await storage.getAllBooks().catch(() => []);
+      const res = await this.syncWithCloud(false);
+      const s = res?.stats;
+      if (s && ((localBooks.length === 0 && (s.metadataSynced > 0 || s.downloaded > 0)) || s.coversDownloaded > 0 || s.deletedFromCloud > 0)) {
+        await this.renderLibrary();
+      }
+    } catch (err) {
+      console.warn("[LuminaApp] Chyba při úvodní synchronizaci po přihlášení:", err);
+      this.updateSyncUI("idle");
+    }
+  }
+
+  updateAccountUI(user) {
+    const hasUser = Boolean(user);
+    if (this.dom.accountMenuWrapper) {
+      this.dom.accountMenuWrapper.classList.toggle("is-hidden", !hasUser);
+    }
+
+    if (!hasUser) {
+      this.closeAccountPopover();
+      if (this.dom.accountUserEmail) this.dom.accountUserEmail.textContent = "—";
+      this.renderQuotaUI(null);
+      return;
+    }
+
+    const email = user.email || "Přihlášený uživatel";
+    if (this.dom.accountUserEmail) {
+      this.dom.accountUserEmail.textContent = email;
+    }
+    if (this.dom.accountAvatarBadge) {
+      const initial = email.trim().charAt(0).toUpperCase();
+      if (initial && /[A-Z0-9\u00C0-\u017F]/i.test(initial)) {
+        this.dom.accountAvatarBadge.textContent = initial;
+      }
+    }
+    if (this.dom.accountBtnLabel) {
+      this.dom.accountBtnLabel.textContent = "Účet";
+    }
+  }
+
+  toggleAccountPopover(force) {
+    if (!this.dom.accountPopover || !this.dom.btnAccountMenu) return;
+    const isHidden = this.dom.accountPopover.classList.contains("is-hidden");
+    const shouldOpen = force !== undefined ? Boolean(force) : isHidden;
+    this.dom.accountPopover.classList.toggle("is-hidden", !shouldOpen);
+    this.dom.btnAccountMenu.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+    if (shouldOpen) {
+      this.refreshAccountQuota();
+    }
+  }
+
+  closeAccountPopover() {
+    if (this.dom.accountPopover) {
+      this.dom.accountPopover.classList.add("is-hidden");
+    }
+    if (this.dom.btnAccountMenu) {
+      this.dom.btnAccountMenu.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  renderQuotaUI(quota) {
+    const textEl = this.dom.accountQuotaText;
+    const fillEl = this.dom.accountQuotaFill;
+    const barEl = this.dom.accountQuotaBar;
+    if (!textEl || !fillEl) return;
+
+    if (!quota) {
+      if (!navigator.onLine) {
+        textEl.textContent = "Nedostupné (offline)";
+      } else {
+        textEl.textContent = "Načítám…";
+      }
+      fillEl.style.width = "0%";
+      fillEl.classList.remove("is-warning", "is-danger");
+      if (barEl) barEl.setAttribute("aria-valuenow", "0");
+      return;
+    }
+
+    const bytesPerMb = 1024 * 1024;
+    const usedBytes = Math.max(0, Number(quota.used_bytes) || 0);
+    const maxBytes = Math.max(0, Number(quota.max_bytes) || 0);
+
+    const usedMb = usedBytes / bytesPerMb;
+    const maxMb = maxBytes / bytesPerMb;
+
+    const usedFormatted = usedMb.toLocaleString("cs-CZ", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    });
+    const maxFormatted = Number.isInteger(maxMb)
+      ? String(maxMb)
+      : maxMb.toLocaleString("cs-CZ", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+
+    textEl.textContent = `${usedFormatted} MB / ${maxFormatted} MB`;
+
+    const percent = maxBytes > 0 ? Math.min(100, Math.max(0, (usedBytes / maxBytes) * 100)) : 0;
+    const roundedPercent = Math.round(percent);
+    fillEl.style.width = `${percent.toFixed(1)}%`;
+    fillEl.classList.toggle("is-warning", percent >= 80 && percent < 95);
+    fillEl.classList.toggle("is-danger", percent >= 95);
+    if (barEl) {
+      barEl.setAttribute("aria-valuenow", String(roundedPercent));
+    }
+  }
+
+  async refreshAccountQuota() {
+    if (!this.isAuthenticatedSession()) return null;
+
+    if (this._lastQuotaStatus) {
+      this.renderQuotaUI(this._lastQuotaStatus);
+    } else if (this.dom.accountQuotaText) {
+      this.dom.accountQuotaText.textContent = navigator.onLine ? "Načítám…" : "Nedostupné (offline)";
+    }
+
+    if (!navigator.onLine) {
+      if (!this._lastQuotaStatus) {
+        this.renderQuotaUI(null);
+      }
+      return this._lastQuotaStatus;
+    }
+
+    const quota = await fetchQuotaStatus();
+    if (quota) {
+      this._lastQuotaStatus = quota;
+      this.renderQuotaUI(quota);
+    } else if (!this._lastQuotaStatus && this.dom.accountQuotaText) {
+      this.dom.accountQuotaText.textContent = "Nedostupné";
+    }
+    return quota;
+  }
+
+  setAuthError(el, message) {
+    if (!el) return;
+    if (!message) {
+      el.textContent = "";
+      el.classList.add("is-hidden");
+    } else {
+      el.textContent = message;
+      el.classList.remove("is-hidden");
+    }
+  }
+
+  openLoginModal() {
+    if (!this.dom.authLoginModal) return;
+    this.setAuthError(this.dom.authLoginError, "");
+    this.dom.authLoginModal.classList.add("open");
+    if (this.dom.authLoginEmail) {
+      requestAnimationFrame(() => {
+        try { this.dom.authLoginEmail.focus(); } catch (_) {}
+      });
+    }
+  }
+
+  closeLoginModal() {
+    if (!this.dom.authLoginModal) return;
+    this.dom.authLoginModal.classList.remove("open");
+    this.setAuthError(this.dom.authLoginError, "");
+  }
+
+  openPasswordModal(mode = "change") {
+    if (!this.dom.authPasswordModal) return;
+    const isOnboarding = mode === "invite" || mode === "recovery";
+    this._isPasswordOnboarding = isOnboarding;
+
+    if (this.dom.authPasswordTitle) {
+      if (mode === "invite") {
+        this.dom.authPasswordTitle.textContent = "Nastavení hesla";
+      } else if (mode === "recovery") {
+        this.dom.authPasswordTitle.textContent = "Obnovení hesla";
+      } else {
+        this.dom.authPasswordTitle.textContent = "Změna hesla";
+      }
+    }
+
+    if (this.dom.authPasswordSubtitle) {
+      if (mode === "invite") {
+        this.dom.authPasswordSubtitle.textContent = "Vítejte v LuminaReader. Pro dokončení registrace si prosím nastavte vlastní heslo.";
+      } else if (mode === "recovery") {
+        this.dom.authPasswordSubtitle.textContent = "Zadejte nové heslo pro váš účet LuminaReader.";
+      } else {
+        this.dom.authPasswordSubtitle.textContent = "Zadejte nové heslo (minimálně 6 znaků).";
+      }
+    }
+
+    if (this.dom.btnClosePasswordModal) {
+      this.dom.btnClosePasswordModal.classList.toggle("is-hidden", isOnboarding);
+    }
+    if (this.dom.btnCancelPasswordModal) {
+      this.dom.btnCancelPasswordModal.classList.toggle("is-hidden", isOnboarding);
+    }
+
+    if (this.dom.authNewPassword) this.dom.authNewPassword.value = "";
+    if (this.dom.authConfirmPassword) this.dom.authConfirmPassword.value = "";
+    this.setAuthError(this.dom.authPasswordError, "");
+
+    this.dom.authPasswordModal.classList.add("open");
+    if (this.dom.authNewPassword) {
+      requestAnimationFrame(() => {
+        try { this.dom.authNewPassword.focus(); } catch (_) {}
+      });
+    }
+  }
+
+  closePasswordModal(force = false) {
+    if (!this.dom.authPasswordModal) return;
+    if (this._isPasswordOnboarding && !force) return;
+    this._isPasswordOnboarding = false;
+    this.dom.authPasswordModal.classList.remove("open");
+    if (this.dom.authNewPassword) this.dom.authNewPassword.value = "";
+    if (this.dom.authConfirmPassword) this.dom.authConfirmPassword.value = "";
+    this.setAuthError(this.dom.authPasswordError, "");
+  }
+
+  async handleLoginSubmit(e) {
+    e.preventDefault();
+    const email = (this.dom.authLoginEmail?.value || "").trim();
+    const password = this.dom.authLoginPassword?.value || "";
+
+    this.setAuthError(this.dom.authLoginError, "");
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.setAuthError(this.dom.authLoginError, "Zadejte prosím platnou e-mailovou adresu.");
+      this.dom.authLoginEmail?.focus();
+      return;
+    }
+
+    if (!password) {
+      this.setAuthError(this.dom.authLoginError, "Zadejte prosím heslo.");
+      this.dom.authLoginPassword?.focus();
+      return;
+    }
+
+    const submitBtn = this.dom.authLoginSubmit;
+    const submitLabel = submitBtn?.querySelector("span");
+    if (submitBtn) submitBtn.disabled = true;
+    if (submitLabel) submitLabel.textContent = "Přihlašuji…";
+
+    try {
+      const { data, error } = await signInWithEmail(email, password);
+      if (error || !data?.session?.user) {
+        this.setAuthError(this.dom.authLoginError, translateAuthError(error, "login"));
+        return;
+      }
+
+      if (this.dom.authLoginPassword) this.dom.authLoginPassword.value = "";
+      this.updateAccountUI(data.session.user);
+      this.closeLoginModal();
+      this.showToast("Přihlášení proběhlo úspěšně.", "success");
+
+      if (navigator.onLine) {
+        this.refreshAccountQuota();
+        this.triggerInitialCloudSync();
+      }
+    } catch (err) {
+      this.setAuthError(this.dom.authLoginError, translateAuthError(err, "login"));
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitLabel) submitLabel.textContent = "Přihlásit se";
+    }
+  }
+
+  async handlePasswordSubmit(e) {
+    e.preventDefault();
+    const newPassword = this.dom.authNewPassword?.value || "";
+    const confirmPassword = this.dom.authConfirmPassword?.value || "";
+
+    this.setAuthError(this.dom.authPasswordError, "");
+
+    if (newPassword.length < 6) {
+      this.setAuthError(this.dom.authPasswordError, "Heslo musí mít alespoň 6 znaků.");
+      this.dom.authNewPassword?.focus();
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      this.setAuthError(this.dom.authPasswordError, "Zadaná hesla se neshodují.");
+      this.dom.authConfirmPassword?.focus();
+      return;
+    }
+
+    const submitBtn = this.dom.authPasswordSubmit;
+    const submitLabel = submitBtn?.querySelector("span");
+    const wasOnboarding = this._isPasswordOnboarding;
+    if (submitBtn) submitBtn.disabled = true;
+    if (submitLabel) submitLabel.textContent = "Ukládám…";
+
+    try {
+      const { error } = await updatePassword(newPassword);
+      if (error) {
+        this.setAuthError(this.dom.authPasswordError, translateAuthError(error, "password"));
+        return;
+      }
+
+      this.closePasswordModal(true);
+      this.showToast(
+        wasOnboarding ? "Heslo bylo úspěšně nastaveno." : "Heslo bylo úspěšně změněno.",
+        "success"
+      );
+    } catch (err) {
+      this.setAuthError(this.dom.authPasswordError, translateAuthError(err, "password"));
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+      if (submitLabel) submitLabel.textContent = "Uložit heslo";
+    }
+  }
+
+  async handleSignOut() {
+    this.closeAccountPopover();
+    if (this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden")) {
+      await this.showLibraryView();
+    }
+
+    const { error } = await signOut();
+    if (error && navigator.onLine) {
+      this.showToast("Odhlášení se nezdařilo. Zkuste to prosím znovu.", "error");
+      return;
+    }
+
+    this._initialSyncTriggeredForUserId = null;
+    this._lastQuotaStatus = null;
+    this._isOfflinePersistedReading = false;
+    this.updateAccountUI(null);
+    this.closePasswordModal(true);
+    this.openLoginModal();
+    this.showToast("Byli jste odhlášeni.", "info");
   }
 
   showToast(message, type = "info") {

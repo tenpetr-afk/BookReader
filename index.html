@@ -116,6 +116,44 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             <span class="btn-text"><span class="btn-text-short">Nahrát</span><span class="btn-text-long"> knihu</span><span class="btn-text-extra"> (EPUB, PDF)</span></span>
           </button>
+
+          <!-- Účet uživatele a cloudová kvóta -->
+          <div id="account-menu-wrapper" class="account-menu-wrapper is-hidden">
+            <button type="button" id="btn-account-menu" class="btn btn-secondary btn-account-menu" title="Účet a cloudové úložiště" aria-haspopup="true" aria-expanded="false" aria-controls="account-popover" aria-label="Účet">
+              <span id="account-avatar-badge" class="account-avatar-badge" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <span id="account-btn-label" class="btn-text account-btn-label">Účet</span>
+            </button>
+
+            <div id="account-popover" class="account-popover is-hidden" role="dialog" aria-label="Účet uživatele">
+              <div class="account-popover-header">
+                <div class="account-popover-user-label">Přihlášený účet</div>
+                <div id="account-user-email" class="account-popover-email">—</div>
+              </div>
+
+              <div class="account-quota-section">
+                <div class="account-quota-row">
+                  <span class="account-quota-title">Cloudové úložiště</span>
+                  <span id="account-quota-text" class="account-quota-text">Načítám…</span>
+                </div>
+                <div id="account-quota-bar" class="account-quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Využití cloudového úložiště">
+                  <div id="account-quota-fill" class="account-quota-fill" style="width: 0%;"></div>
+                </div>
+              </div>
+
+              <div class="account-popover-actions">
+                <button type="button" id="btn-account-change-password" class="account-popover-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <span>Změnit heslo</span>
+                </button>
+                <button type="button" id="btn-account-sign-out" class="account-popover-btn account-popover-btn-danger">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                  <span>Odhlásit se</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -964,6 +1002,113 @@
           </button>
         </div>
 
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       7. MODÁLNÍ OKNO: PŘIHLÁŠENÍ UŽIVATELE (AUTH LOGIN MODAL)
+       ========================================================================= -->
+  <div id="auth-login-modal" class="modal-overlay auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-login-title">
+    <div class="modal-content auth-modal-content">
+      <div class="modal-header auth-modal-header">
+        <div class="auth-modal-brand">
+          <div class="auth-modal-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 6.5A2.5 2.5 0 0 1 4.5 4H10a2 2 0 0 1 2 2v13.5a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 1 2 15.5v-9Z"/>
+              <path d="M22 6.5A2.5 2.5 0 0 0 19.5 4H14a2 2 0 0 0-2 2v13.5a1.5 1.5 0 0 1 1.5-1.5h6A2.5 2.5 0 0 0 22 15.5v-9Z"/>
+            </svg>
+          </div>
+          <div>
+            <h2 id="auth-login-title" class="drawer-title">Přihlášení do LuminaReader</h2>
+            <p class="auth-modal-subtitle">Synchronizace knih, záložek a statistik čtení</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body auth-modal-body">
+        <form id="auth-login-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="auth-login-email" class="auth-label">E-mail</label>
+            <input type="email" id="auth-login-email" class="auth-input" placeholder="vas@email.cz" autocomplete="email" inputmode="email" required />
+          </div>
+
+          <div class="auth-field">
+            <label for="auth-login-password" class="auth-label">Heslo</label>
+            <div class="auth-input-wrap">
+              <input type="password" id="auth-login-password" class="auth-input auth-input-with-toggle" placeholder="Zadejte heslo" autocomplete="current-password" required />
+              <button type="button" class="auth-password-toggle" data-toggle-password="auth-login-password" aria-label="Zobrazit heslo" aria-pressed="false">
+                <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-closed is-hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="auth-login-error" class="auth-error-message is-hidden" role="alert"></div>
+
+          <button type="submit" id="auth-login-submit" class="btn btn-primary auth-submit-btn">
+            <span>Přihlásit se</span>
+          </button>
+        </form>
+
+        <p class="auth-invite-note">Přístup do aplikace je pouze na pozvánku</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       8. MODÁLNÍ OKNO: NASTAVENÍ / ZMĚNA HESLA (AUTH PASSWORD MODAL)
+       ========================================================================= -->
+  <div id="auth-password-modal" class="modal-overlay auth-modal-overlay auth-password-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-password-title">
+    <div class="modal-content auth-modal-content">
+      <div class="modal-header auth-modal-header">
+        <div class="auth-modal-brand">
+          <div class="auth-modal-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div>
+            <h2 id="auth-password-title" class="drawer-title">Změna hesla</h2>
+            <p id="auth-password-subtitle" class="auth-modal-subtitle">Zadejte nové heslo (minimálně 6 znaků).</p>
+          </div>
+        </div>
+        <button type="button" id="btn-close-password-modal" class="btn-close-drawer" aria-label="Zavřít okno změny hesla">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body auth-modal-body">
+        <form id="auth-password-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="auth-new-password" class="auth-label">Nové heslo</label>
+            <div class="auth-input-wrap">
+              <input type="password" id="auth-new-password" class="auth-input auth-input-with-toggle" placeholder="Minimálně 6 znaků" autocomplete="new-password" minlength="6" required />
+              <button type="button" class="auth-password-toggle" data-toggle-password="auth-new-password" aria-label="Zobrazit nové heslo" aria-pressed="false">
+                <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-closed is-hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="auth-field">
+            <label for="auth-confirm-password" class="auth-label">Potvrzení hesla</label>
+            <div class="auth-input-wrap">
+              <input type="password" id="auth-confirm-password" class="auth-input auth-input-with-toggle" placeholder="Zopakujte nové heslo" autocomplete="new-password" minlength="6" required />
+              <button type="button" class="auth-password-toggle" data-toggle-password="auth-confirm-password" aria-label="Zobrazit potvrzení hesla" aria-pressed="false">
+                <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-closed is-hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="auth-password-error" class="auth-error-message is-hidden" role="alert"></div>
+
+          <div class="auth-modal-actions">
+            <button type="button" id="btn-cancel-password-modal" class="btn btn-secondary">Zrušit</button>
+            <button type="submit" id="auth-password-submit" class="btn btn-primary auth-submit-btn">
+              <span>Uložit heslo</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
