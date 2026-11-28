@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="cs" data-theme="warm" data-font="georgia">
+<html lang="cs" data-theme="warm" data-font="georgia" data-auth-state="checking">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
@@ -35,11 +35,34 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.1.0/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.1.0/700.css" />
 
+  <!-- Předčasné nastavení motivu před prvním vykreslením (prevence bliknutí motivu) -->
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var raw = localStorage.getItem("luminareader_settings");
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed.theme === "string" && parsed.theme) {
+          root.setAttribute("data-theme", parsed.theme);
+          root.classList.add("theme-" + parsed.theme);
+        }
+        var lgOverride = localStorage.getItem("liquidGlassUi");
+        var isLg = lgOverride !== null ? lgOverride === "true" : Boolean(parsed && parsed.liquidGlassUi);
+        if (isLg) root.classList.add("ui-liquid-glass");
+      } catch (_) {}
+    })();
+  </script>
+
   <!-- Styly aplikace -->
   <link rel="stylesheet" href="./css/style.css?v=2.9.11" />
   <link rel="stylesheet" href="./css/reader.css?v=2.9.11" />
 </head>
 <body class="show-footer-bar">
+
+  <!-- Stav ověřování přihlášení (zero flash) -->
+  <div id="auth-checking-screen" class="auth-checking-screen" role="status" aria-live="polite" aria-label="Ověřování přihlášení">
+    <div class="auth-checking-spinner" aria-hidden="true"></div>
+  </div>
 
   <!-- Overlay pro přetahování souborů (Drag & Drop) -->
   <div id="drop-zone" class="drop-zone-overlay">
@@ -1007,54 +1030,57 @@
   </div>
 
   <!-- =========================================================================
-       7. MODÁLNÍ OKNO: PŘIHLÁŠENÍ UŽIVATELE (AUTH LOGIN MODAL)
+       7. SAMOSTATNÁ PŘIHLAŠOVACÍ OBRAZOVKA (DEDICATED FULL-SCREEN AUTH PAGE)
        ========================================================================= -->
-  <div id="auth-login-modal" class="modal-overlay auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-login-title">
-    <div class="modal-content auth-modal-content">
-      <div class="modal-header auth-modal-header">
-        <div class="auth-modal-brand">
-          <div class="auth-modal-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 6.5A2.5 2.5 0 0 1 4.5 4H10a2 2 0 0 1 2 2v13.5a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 1 2 15.5v-9Z"/>
-              <path d="M22 6.5A2.5 2.5 0 0 0 19.5 4H14a2 2 0 0 0-2 2v13.5a1.5 1.5 0 0 1 1.5-1.5h6A2.5 2.5 0 0 0 22 15.5v-9Z"/>
-            </svg>
-          </div>
-          <div>
-            <h2 id="auth-login-title" class="drawer-title">Přihlášení do LuminaReader</h2>
-            <p class="auth-modal-subtitle">Synchronizace knih, záložek a statistik čtení</p>
-          </div>
+  <section id="auth-screen" class="auth-screen" aria-labelledby="auth-login-title">
+    <div class="auth-screen-inner">
+      <div class="auth-screen-brand">
+        <div class="auth-screen-logo" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 6.5A2.5 2.5 0 0 1 4.5 4H10a2 2 0 0 1 2 2v13.5a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 1 2 15.5v-9Z"/>
+            <path d="M22 6.5A2.5 2.5 0 0 0 19.5 4H14a2 2 0 0 0-2 2v13.5a1.5 1.5 0 0 1 1.5-1.5h6A2.5 2.5 0 0 0 22 15.5v-9Z"/>
+          </svg>
+        </div>
+        <h1 class="auth-screen-title">LuminaReader</h1>
+        <p class="auth-screen-subtitle">Osobní čtečka knih se synchronizací a statistikami čtení</p>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-card-header">
+          <h2 id="auth-login-title" class="auth-card-title">Přihlášení do účtu</h2>
+          <p class="auth-modal-subtitle">Synchronizace knih, záložek a postupu čtení</p>
+        </div>
+
+        <div class="auth-card-body">
+          <form id="auth-login-form" class="auth-form" novalidate>
+            <div class="auth-field">
+              <label for="auth-login-email" class="auth-label">E-mail</label>
+              <input type="email" id="auth-login-email" class="auth-input" placeholder="vas@email.cz" autocomplete="email" inputmode="email" required />
+            </div>
+
+            <div class="auth-field">
+              <label for="auth-login-password" class="auth-label">Heslo</label>
+              <div class="auth-input-wrap">
+                <input type="password" id="auth-login-password" class="auth-input auth-input-with-toggle" placeholder="Zadejte heslo" autocomplete="current-password" required />
+                <button type="button" class="auth-password-toggle" data-toggle-password="auth-login-password" aria-label="Zobrazit heslo" aria-pressed="false">
+                  <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="icon-eye-closed is-hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div id="auth-login-error" class="auth-error-message is-hidden" role="alert"></div>
+
+            <button type="submit" id="auth-login-submit" class="btn btn-primary auth-submit-btn">
+              <span>Přihlásit se</span>
+            </button>
+          </form>
+
+          <p class="auth-invite-note">Přístup do aplikace je pouze na pozvánku</p>
         </div>
       </div>
-
-      <div class="modal-body auth-modal-body">
-        <form id="auth-login-form" class="auth-form" novalidate>
-          <div class="auth-field">
-            <label for="auth-login-email" class="auth-label">E-mail</label>
-            <input type="email" id="auth-login-email" class="auth-input" placeholder="vas@email.cz" autocomplete="email" inputmode="email" required />
-          </div>
-
-          <div class="auth-field">
-            <label for="auth-login-password" class="auth-label">Heslo</label>
-            <div class="auth-input-wrap">
-              <input type="password" id="auth-login-password" class="auth-input auth-input-with-toggle" placeholder="Zadejte heslo" autocomplete="current-password" required />
-              <button type="button" class="auth-password-toggle" data-toggle-password="auth-login-password" aria-label="Zobrazit heslo" aria-pressed="false">
-                <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                <svg class="icon-eye-closed is-hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <div id="auth-login-error" class="auth-error-message is-hidden" role="alert"></div>
-
-          <button type="submit" id="auth-login-submit" class="btn btn-primary auth-submit-btn">
-            <span>Přihlásit se</span>
-          </button>
-        </form>
-
-        <p class="auth-invite-note">Přístup do aplikace je pouze na pozvánku</p>
-      </div>
     </div>
-  </div>
+  </section>
 
   <!-- =========================================================================
        8. MODÁLNÍ OKNO: NASTAVENÍ / ZMĚNA HESLA (AUTH PASSWORD MODAL)

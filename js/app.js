@@ -25,6 +25,8 @@ import {
   getAccessToken,
   fetchQuotaStatus,
   hasOfflinePersistedSession,
+  isPasswordSetupPending,
+  setAuthVisibilityState,
   translateAuthError
 } from "./auth.js?v=2.9.11";
 import { supabaseSync } from "./supabase-sync.js?v=2.9.11";
@@ -111,6 +113,9 @@ export class LuminaApp {
     this._lastQuotaStatus = null;
     this._isOfflinePersistedReading = false;
     this._initialSyncTriggeredForUserId = null;
+    this._hasCompletedAuthSync = false;
+    this._authSyncStarted = false;
+    this._syncOwnerUserId = null;
 
     // DOM elementy
     this.dom = {};
@@ -206,18 +211,26 @@ export class LuminaApp {
       });
     } catch (authErr) {
       console.warn("[LuminaApp] Chyba při inicializaci autentizace:", authErr);
+      setAuthVisibilityState(
+        (!navigator.onLine && hasOfflinePersistedSession()) ? "authenticated" : "unauthenticated"
+      );
     }
 
+    const passwordSetupPending = Boolean(authState?.passwordSetupPending || isPasswordSetupPending() || this._isPasswordOnboarding);
     const authUser = authState?.user || getCurrentUser();
     const canReadOffline = Boolean(!navigator.onLine && (authUser || authState?.offlinePersisted || hasOfflinePersistedSession()));
     this._isOfflinePersistedReading = Boolean(!authUser && canReadOffline);
+    this._syncOwnerUserId = authUser?.id || null;
     this.updateAccountUI(authUser);
 
     if (!authUser && !canReadOffline) {
+      this.updateSyncUI(navigator.onLine ? "idle" : "offline");
       this.openLoginModal();
       if (authState?.initialError) {
         this.setAuthError(this.dom.authLoginError, translateAuthError(authState.initialError, "link"));
       }
+    } else if (passwordSetupPending) {
+      this.updateSyncUI(navigator.onLine ? "idle" : "offline");
     } else {
       this.closeLoginModal();
       if (authUser && navigator.onLine) {
@@ -251,7 +264,7 @@ export class LuminaApp {
     try {
       const lastBookId = storage.getLastActiveBookId();
       const activeView = localStorage.getItem("lumina_active_view");
-      if ((authUser || canReadOffline) && lastBookId && books && books.some(b => b.id === lastBookId)) {
+      if (!passwordSetupPending && (authUser || canReadOffline) && lastBookId && books && books.some(b => b.id === lastBookId)) {
         if (activeView === "reader") {
           const hasLocalFile = await storage.hasBookFile(lastBookId);
           if (hasLocalFile) {
@@ -269,7 +282,7 @@ export class LuminaApp {
     try {
       setTimeout(() => {
         try {
-          if (this.isAuthenticatedSession() && supabaseSync && typeof supabaseSync.isOnline === "function" && supabaseSync.isOnline()) {
+          if (!isPasswordSetupPending() && !this._isPasswordOnboarding && this.isAuthenticatedSession() && supabaseSync && typeof supabaseSync.isOnline === "function" && supabaseSync.isOnline()) {
             this.triggerInitialCloudSync(books);
           } else {
             this.updateSyncUI(navigator.onLine ? "idle" : "offline");
@@ -600,7 +613,7 @@ export class LuminaApp {
       accountQuotaFill: document.getElementById("account-quota-fill"),
       btnAccountChangePassword: document.getElementById("btn-account-change-password"),
       btnAccountSignOut: document.getElementById("btn-account-sign-out"),
-      authLoginModal: document.getElementById("auth-login-modal"),
+      authScreen: document.getElementById("auth-screen"),
       authLoginForm: document.getElementById("auth-login-form"),
       authLoginEmail: document.getElementById("auth-login-email"),
       authLoginPassword: document.getElementById("auth-login-password"),
@@ -629,12 +642,12 @@ export class LuminaApp {
   isInteractiveOrUiElement(target) {
     if (!target || !target.closest) return false;
     return !!target.closest(
-      'header, nav, footer, .paged-footer-bar, .reading-scrubber, .modal, .modal-content, .settings-modal, .stats-modal, .dropdown, .font-dropdown-menu, button, input, select, textarea, [role="button"], [role="dialog"], [role="slider"], .drawer-panel, .drawer-backdrop, .modal-overlay, .ruler-quick-popover, .ruler-btn-group, #ruler-toggle-btn, #ruler-split-pill, .split-pill-btn, #btn-toggle-ruler, #btn-ruler-quick-menu, #btn-reader-menu-fab, #reader-floating-dock, .reader-floating-dock, .dock-action-row, .dock-action-btn, #footer-remaining-chapter, #footer-book-pages, .footer-actions-group, .account-menu-wrapper, .account-popover, .auth-modal-overlay'
+      'header, nav, footer, .paged-footer-bar, .reading-scrubber, .modal, .modal-content, .settings-modal, .stats-modal, .dropdown, .font-dropdown-menu, button, input, select, textarea, [role="button"], [role="dialog"], [role="slider"], .drawer-panel, .drawer-backdrop, .modal-overlay, .ruler-quick-popover, .ruler-btn-group, #ruler-toggle-btn, #ruler-split-pill, .split-pill-btn, #btn-toggle-ruler, #btn-ruler-quick-menu, #btn-reader-menu-fab, #reader-floating-dock, .reader-floating-dock, .dock-action-row, .dock-action-btn, #footer-remaining-chapter, #footer-book-pages, .footer-actions-group, .account-menu-wrapper, .account-popover, .auth-modal-overlay, #auth-screen, .auth-screen, .auth-card'
     );
   }
 
   isAnyModalOrMenuOpen() {
-    if (this.dom.authLoginModal?.classList.contains("open")) return true;
+    if (document.documentElement.getAttribute("data-auth-state") !== "authenticated") return true;
     if (this.dom.authPasswordModal?.classList.contains("open")) return true;
     if (this.dom.accountPopover && !this.dom.accountPopover.classList.contains("is-hidden")) return true;
     if (this.dom.settingsDrawer?.classList.contains("open")) return true;
@@ -2502,7 +2515,7 @@ export class LuminaApp {
       document.getElementById("font-dropdown-menu"),
       document.getElementById("account-menu-wrapper"),
       document.getElementById("account-popover"),
-      document.getElementById("auth-login-modal"),
+      document.getElementById("auth-screen"),
       document.getElementById("auth-password-modal")
     ].filter(Boolean);
 
@@ -3796,17 +3809,18 @@ export class LuminaApp {
 
   bindKeyboardShortcuts() {
     window.addEventListener("keydown", (e) => {
-      const isReader = this.currentBook && !this.dom.viewReader.classList.contains("is-hidden");
+      const isAuthenticatedUi = document.documentElement.getAttribute("data-auth-state") === "authenticated";
+      const isReader = isAuthenticatedUi && this.currentBook && !this.dom.viewReader.classList.contains("is-hidden");
 
       if (e.key === "Escape") {
-        if (this.dom.authLoginModal && this.dom.authLoginModal.classList.contains("open")) {
-          return;
-        }
         if (this.dom.authPasswordModal && this.dom.authPasswordModal.classList.contains("open")) {
           if (!this._isPasswordOnboarding) {
             e.preventDefault();
             this.closePasswordModal();
           }
+          return;
+        }
+        if (!isAuthenticatedUi) {
           return;
         }
         if (this.dom.accountPopover && !this.dom.accountPopover.classList.contains("is-hidden")) {
@@ -3819,6 +3833,10 @@ export class LuminaApp {
           this.closeDrawer("search");
           return;
         }
+      }
+
+      if (!isAuthenticatedUi) {
+        return;
       }
 
       if (isReader && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
@@ -5225,10 +5243,19 @@ export class LuminaApp {
 
   initCloudSync() {
     supabaseSync.onStatusChange((status) => {
+      if (status === "syncing" && this.isAuthenticatedSession()) {
+        this._authSyncStarted = true;
+      } else if (status === "synced" && this.isAuthenticatedSession() && this._authSyncStarted) {
+        this._hasCompletedAuthSync = true;
+      }
       this.updateSyncUI(status);
     });
 
     supabaseSync.onSyncCompleted(async (stats) => {
+      if (this.isAuthenticatedSession() && this._authSyncStarted) {
+        this._hasCompletedAuthSync = true;
+        this.updateSyncUI("synced");
+      }
       const isReaderActive = this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden");
       const isStatsModalOpen = this.dom.statsModal && this.dom.statsModal.classList.contains("open");
       if (isReaderActive && this.currentBook && stats?.bookmarksUpdatedBookIds?.includes(this.currentBook.id)) {
@@ -5266,41 +5293,51 @@ export class LuminaApp {
     const btn = this.dom.btnCloudSync;
     if (!btn) return;
 
+    let effectiveStatus = status || "idle";
+    const isAuthenticated = this.isAuthenticatedSession();
+    if (!isAuthenticated) {
+      if (effectiveStatus === "synced" || effectiveStatus === "syncing" || effectiveStatus === "error") {
+        effectiveStatus = navigator.onLine ? "idle" : "offline";
+      }
+    } else if (effectiveStatus === "synced" && !this._hasCompletedAuthSync) {
+      effectiveStatus = navigator.onLine ? "idle" : "offline";
+    }
+
     btn.classList.remove("status-idle", "status-syncing", "status-synced", "status-error", "status-offline");
-    btn.classList.add(`status-${status}`);
+    btn.classList.add(`status-${effectiveStatus}`);
 
     const iconIdle = btn.querySelector(".icon-sync-idle");
     const iconSpin = btn.querySelector(".icon-sync-spin");
     const iconDone = btn.querySelector(".icon-sync-done");
     const iconOffline = btn.querySelector(".icon-sync-offline");
 
-    if (iconIdle) iconIdle.classList.toggle("is-hidden", status !== "idle");
-    if (iconSpin) iconSpin.classList.toggle("is-hidden", status !== "syncing");
-    if (iconDone) iconDone.classList.toggle("is-hidden", status !== "synced");
-    if (iconOffline) iconOffline.classList.toggle("is-hidden", status !== "offline" && status !== "error");
+    if (iconIdle) iconIdle.classList.toggle("is-hidden", effectiveStatus !== "idle");
+    if (iconSpin) iconSpin.classList.toggle("is-hidden", effectiveStatus !== "syncing");
+    if (iconDone) iconDone.classList.toggle("is-hidden", effectiveStatus !== "synced");
+    if (iconOffline) iconOffline.classList.toggle("is-hidden", effectiveStatus !== "offline" && effectiveStatus !== "error");
 
     const textEl = this.dom.syncStatusText;
     if (textEl) {
-      if (status === "syncing") {
+      if (effectiveStatus === "syncing") {
         textEl.textContent = "Synchronizuji...";
-      } else if (status === "synced") {
+      } else if (effectiveStatus === "synced") {
         textEl.textContent = "Synchronizováno";
-      } else if (status === "offline") {
+      } else if (effectiveStatus === "offline") {
         textEl.textContent = "Offline";
-      } else if (status === "error") {
+      } else if (effectiveStatus === "error") {
         textEl.textContent = "Chyba syncu";
       } else {
         textEl.textContent = "Cloud Sync";
       }
     }
 
-    if (status === "synced") {
+    if (effectiveStatus === "synced") {
       btn.title = "Všechny knihy a postup čtení jsou synchronizovány se Supabase";
-    } else if (status === "syncing") {
+    } else if (effectiveStatus === "syncing") {
       btn.title = "Probíhá synchronizace se Supabase cloudem...";
-    } else if (status === "offline") {
+    } else if (effectiveStatus === "offline") {
       btn.title = "Aplikace běží offline. Veškerá data jsou bezpečně v zařízení.";
-    } else if (status === "error") {
+    } else if (effectiveStatus === "error") {
       btn.title = "Při synchronizaci došlo k chybě. Klikněte pro opakování.";
     } else {
       btn.title = "Synchronizovat knihy a postup čtení s cloudem";
@@ -5334,9 +5371,12 @@ export class LuminaApp {
       this.openLoginModal();
       return;
     }
+    this._authSyncStarted = true;
     this.showToast("Synchronizuji metadata a postup s cloudem...", "info");
     const res = await supabaseSync.syncAll();
     if (res?.success) {
+      this._hasCompletedAuthSync = true;
+      this.updateSyncUI("synced");
       const stats = res.stats || {};
       const parts = [];
       if (stats.metadataSynced > 0) parts.push(`nová metadata knih: ${stats.metadataSynced}`);
@@ -5374,8 +5414,11 @@ export class LuminaApp {
       return { success: false, reason: "unauthenticated" };
     }
     try {
+      this._authSyncStarted = true;
       const res = await supabaseSync.syncAll({ silent: !interactive });
       if (res?.success) {
+        this._hasCompletedAuthSync = true;
+        this.updateSyncUI("synced");
         if (res.stats?.metadataSynced > 0 || res.stats?.deletedFromCloud > 0 || res.stats?.coversDownloaded > 0 || res.stats?.downloaded > 0 || res.stats?.updatedFromCloud > 0) {
           await this.renderLibrary();
           if (this.currentBook) {
@@ -10131,6 +10174,19 @@ export class LuminaApp {
 
     if (user) {
       this._isOfflinePersistedReading = false;
+      if (this._syncOwnerUserId !== user.id) {
+        this._hasCompletedAuthSync = false;
+        this._authSyncStarted = false;
+        this._syncOwnerUserId = user.id;
+        this.updateSyncUI(navigator.onLine ? "idle" : "offline");
+      }
+
+      if (isPasswordSetupPending() || this._isPasswordOnboarding) {
+        setAuthVisibilityState("unauthenticated");
+        return;
+      }
+
+      setAuthVisibilityState("authenticated");
       this.closeLoginModal();
 
       if (this._isAppReady && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
@@ -10147,18 +10203,24 @@ export class LuminaApp {
     const canReadOffline = Boolean(!navigator.onLine && hasOfflinePersistedSession());
     if (canReadOffline) {
       this._isOfflinePersistedReading = true;
+      setAuthVisibilityState("authenticated");
       return;
     }
 
     this._isOfflinePersistedReading = false;
     this._initialSyncTriggeredForUserId = null;
+    this._hasCompletedAuthSync = false;
+    this._authSyncStarted = false;
+    this._syncOwnerUserId = null;
     this._lastQuotaStatus = null;
+    this.updateSyncUI(navigator.onLine ? "idle" : "offline");
     this.closeAccountPopover();
     this.closePasswordModal(true);
 
     if (this.dom.viewReader && !this.dom.viewReader.classList.contains("is-hidden")) {
       this.showLibraryView();
     }
+    setAuthVisibilityState("unauthenticated");
     this.openLoginModal();
   }
 
@@ -10314,10 +10376,9 @@ export class LuminaApp {
   }
 
   openLoginModal() {
-    if (!this.dom.authLoginModal) return;
+    setAuthVisibilityState("unauthenticated");
     this.setAuthError(this.dom.authLoginError, "");
-    this.dom.authLoginModal.classList.add("open");
-    if (this.dom.authLoginEmail) {
+    if (this.dom.authLoginEmail && !this._isPasswordOnboarding) {
       requestAnimationFrame(() => {
         try { this.dom.authLoginEmail.focus(); } catch (_) {}
       });
@@ -10325,8 +10386,9 @@ export class LuminaApp {
   }
 
   closeLoginModal() {
-    if (!this.dom.authLoginModal) return;
-    this.dom.authLoginModal.classList.remove("open");
+    if (this.dom.authScreen) {
+      this.dom.authScreen.classList.remove("is-password-modal-open");
+    }
     this.setAuthError(this.dom.authLoginError, "");
   }
 
@@ -10334,6 +10396,13 @@ export class LuminaApp {
     if (!this.dom.authPasswordModal) return;
     const isOnboarding = mode === "invite" || mode === "recovery";
     this._isPasswordOnboarding = isOnboarding;
+
+    if (this.dom.authScreen) {
+      this.dom.authScreen.classList.toggle("is-password-modal-open", isOnboarding);
+    }
+    if (isOnboarding) {
+      setAuthVisibilityState("unauthenticated");
+    }
 
     if (this.dom.authPasswordTitle) {
       if (mode === "invite") {
@@ -10378,6 +10447,9 @@ export class LuminaApp {
     if (!this.dom.authPasswordModal) return;
     if (this._isPasswordOnboarding && !force) return;
     this._isPasswordOnboarding = false;
+    if (this.dom.authScreen) {
+      this.dom.authScreen.classList.remove("is-password-modal-open");
+    }
     this.dom.authPasswordModal.classList.remove("open");
     if (this.dom.authNewPassword) this.dom.authNewPassword.value = "";
     if (this.dom.authConfirmPassword) this.dom.authConfirmPassword.value = "";
@@ -10416,7 +10488,12 @@ export class LuminaApp {
       }
 
       if (this.dom.authLoginPassword) this.dom.authLoginPassword.value = "";
+      this._hasCompletedAuthSync = false;
+      this._authSyncStarted = false;
+      this._syncOwnerUserId = data.session.user.id;
+      this.updateSyncUI(navigator.onLine ? "idle" : "offline");
       this.updateAccountUI(data.session.user);
+      setAuthVisibilityState("authenticated");
       this.closeLoginModal();
       this.showToast("Přihlášení proběhlo úspěšně.", "success");
 
@@ -10465,6 +10542,20 @@ export class LuminaApp {
       }
 
       this.closePasswordModal(true);
+      if (wasOnboarding) {
+        const user = getCurrentUser();
+        this.updateAccountUI(user);
+        this._hasCompletedAuthSync = false;
+        this._authSyncStarted = false;
+        this._syncOwnerUserId = user?.id || null;
+        this.updateSyncUI(navigator.onLine ? "idle" : "offline");
+        setAuthVisibilityState("authenticated");
+        this.closeLoginModal();
+        if (user && navigator.onLine) {
+          this.refreshAccountQuota();
+          this.triggerInitialCloudSync();
+        }
+      }
       this.showToast(
         wasOnboarding ? "Heslo bylo úspěšně nastaveno." : "Heslo bylo úspěšně změněno.",
         "success"
@@ -10490,10 +10581,15 @@ export class LuminaApp {
     }
 
     this._initialSyncTriggeredForUserId = null;
+    this._hasCompletedAuthSync = false;
+    this._authSyncStarted = false;
+    this._syncOwnerUserId = null;
     this._lastQuotaStatus = null;
     this._isOfflinePersistedReading = false;
+    this.updateSyncUI(navigator.onLine ? "idle" : "offline");
     this.updateAccountUI(null);
     this.closePasswordModal(true);
+    setAuthVisibilityState("unauthenticated");
     this.openLoginModal();
     this.showToast("Byli jste odhlášeni.", "info");
   }

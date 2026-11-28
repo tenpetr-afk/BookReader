@@ -33,15 +33,59 @@ function parseInitialAuthParams(urlStr) {
 }
 
 const initialParams = parseInitialAuthParams(initialAuthUrl);
+const AUTH_STATE_ATTR = "data-auth-state";
 
 let currentSession = null;
 let authSubscription = null;
 let initPromise = null;
+let initResolved = false;
 let initialFlowHandled = false;
 let pendingPasswordSetupType = initialParams.type;
+let passwordSetupPending = false;
 
 const authStateListeners = new Set();
 const passwordSetupListeners = new Set();
+
+/**
+ * Nastaví atribut data-auth-state na kořenovém elementu <html>.
+ * @param {"checking"|"unauthenticated"|"authenticated"} state
+ */
+export function setAuthVisibilityState(state) {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  if (state === "checking" || state === "unauthenticated" || state === "authenticated") {
+    document.documentElement.setAttribute(AUTH_STATE_ATTR, state);
+  }
+}
+
+/**
+ * Vrátí aktuální stav viditelnosti autentizace ("checking" | "unauthenticated" | "authenticated").
+ * @returns {"checking"|"unauthenticated"|"authenticated"}
+ */
+export function getAuthVisibilityState() {
+  if (typeof document === "undefined" || !document.documentElement) return "checking";
+  return document.documentElement.getAttribute(AUTH_STATE_ATTR) || "checking";
+}
+
+/**
+ * Vrátí, zda probíhá povinné nastavení nového hesla (pozvánka / obnova hesla).
+ * @returns {boolean}
+ */
+export function isPasswordSetupPending() {
+  return passwordSetupPending;
+}
+
+function syncAuthVisibilityState(session = currentSession) {
+  if (passwordSetupPending || pendingPasswordSetupType) {
+    setAuthVisibilityState("unauthenticated");
+    return "unauthenticated";
+  }
+  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+  const hasSession = Boolean(session?.user);
+  const canOffline = Boolean(!isOnline && hasOfflinePersistedSession());
+  const nextState = (hasSession || canOffline) ? "authenticated" : "unauthenticated";
+  setAuthVisibilityState(nextState);
+  return nextState;
+}
 
 function notifyAuthChange(event, session) {
   for (const listener of authStateListeners) {
@@ -77,6 +121,8 @@ function triggerPendingPasswordSetupIfNeeded(flowType, session) {
   if (initialFlowHandled) return;
   initialFlowHandled = true;
   pendingPasswordSetupType = null;
+  passwordSetupPending = true;
+  setAuthVisibilityState("unauthenticated");
   notifyPasswordSetupRequired(flowType, session);
 }
 
@@ -145,11 +191,17 @@ export async function initAuth(options = {}) {
   initPromise = (async () => {
     if (!supabase) {
       currentSession = null;
+      passwordSetupPending = false;
+      initResolved = true;
+      const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+      const offlinePersisted = !isOnline && hasOfflinePersistedSession();
+      syncAuthVisibilityState(null);
       return {
         session: null,
         user: null,
         error: null,
-        offlinePersisted: hasOfflinePersistedSession(),
+        offlinePersisted,
+        passwordSetupPending: false,
         initialError: initialParams.error ? initialParams : null
       };
     }
@@ -158,7 +210,9 @@ export async function initAuth(options = {}) {
       const { data: subData } = supabase.auth.onAuthStateChange((event, session) => {
         currentSession = session ?? null;
 
-        if (event === "PASSWORD_RECOVERY") {
+        if (event === "SIGNED_OUT") {
+          passwordSetupPending = false;
+        } else if (event === "PASSWORD_RECOVERY") {
           triggerPendingPasswordSetupIfNeeded("recovery", currentSession);
         } else if (
           (event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
@@ -167,6 +221,10 @@ export async function initAuth(options = {}) {
           !initialFlowHandled
         ) {
           triggerPendingPasswordSetupIfNeeded(pendingPasswordSetupType, currentSession);
+        }
+
+        if (initResolved || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "PASSWORD_RECOVERY") {
+          syncAuthVisibilityState(currentSession);
         }
 
         notifyAuthChange(event, currentSession);
@@ -188,7 +246,12 @@ export async function initAuth(options = {}) {
 
     if (currentSession?.user && pendingPasswordSetupType && !initialFlowHandled) {
       triggerPendingPasswordSetupIfNeeded(pendingPasswordSetupType, currentSession);
+    } else if (!currentSession?.user && pendingPasswordSetupType) {
+      pendingPasswordSetupType = null;
     }
+
+    initResolved = true;
+    syncAuthVisibilityState(currentSession);
 
     const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
     const offlinePersisted = Boolean(currentSession?.user) || (!isOnline && hasOfflinePersistedSession());
@@ -198,6 +261,7 @@ export async function initAuth(options = {}) {
       user: currentSession?.user ?? null,
       error,
       offlinePersisted,
+      passwordSetupPending,
       initialError: initialParams.error ? initialParams : null
     };
   })();
@@ -223,6 +287,8 @@ export async function signInWithEmail(email, password) {
   });
   if (!error && data?.session) {
     currentSession = data.session;
+    passwordSetupPending = false;
+    syncAuthVisibilityState(currentSession);
   }
   return { data, error };
 }
@@ -241,11 +307,15 @@ export async function updatePassword(newPassword) {
   const { data, error } = await supabase.auth.updateUser({
     password: String(newPassword || "")
   });
-  if (!error && data?.user && currentSession) {
-    currentSession = {
-      ...currentSession,
-      user: data.user
-    };
+  if (!error) {
+    passwordSetupPending = false;
+    if (data?.user && currentSession) {
+      currentSession = {
+        ...currentSession,
+        user: data.user
+      };
+    }
+    syncAuthVisibilityState(currentSession);
   }
   return { data, error };
 }
@@ -254,8 +324,10 @@ export async function updatePassword(newPassword) {
  * Odhlášení aktuálního uživatele.
  */
 export async function signOut() {
+  passwordSetupPending = false;
   if (!supabase) {
     currentSession = null;
+    setAuthVisibilityState("unauthenticated");
     notifyAuthChange("SIGNED_OUT", null);
     return { error: null };
   }
@@ -265,7 +337,10 @@ export async function signOut() {
       await supabase.auth.signOut({ scope: "local" });
     } catch (_) {}
   }
-  currentSession = null;
+  if (!error || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    currentSession = null;
+    setAuthVisibilityState("unauthenticated");
+  }
   return { error: error ?? null };
 }
 

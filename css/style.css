@@ -232,6 +232,7 @@ body {
   background-color: var(--bg-app);
   color: var(--text-main);
   min-height: 100vh;
+  min-height: 100dvh;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -241,6 +242,72 @@ body {
 }
 
 .is-hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Stavový automat viditelnosti autentizace (Zero Flash of Unauthenticated UI)
+   ========================================================================== */
+
+html[data-auth-state="checking"] #view-library,
+html[data-auth-state="checking"] #view-reader,
+html[data-auth-state="checking"] .library-header,
+html[data-auth-state="checking"] #reader-header,
+html[data-auth-state="checking"] #paged-footer-bar,
+html[data-auth-state="checking"] .paged-footer-bar,
+html[data-auth-state="checking"] #drop-zone,
+html[data-auth-state="checking"] #drawer-backdrop,
+html[data-auth-state="checking"] #toc-drawer,
+html[data-auth-state="checking"] #settings-drawer,
+html[data-auth-state="checking"] #search-drawer,
+html[data-auth-state="checking"] #stats-modal,
+html[data-auth-state="checking"] #reading-ruler,
+html[data-auth-state="checking"] .reading-ruler,
+html[data-auth-state="checking"] .ruler-overlay-container,
+html[data-auth-state="checking"] #auth-screen,
+html[data-auth-state="checking"] #auth-password-modal {
+  display: none !important;
+}
+
+html[data-auth-state="checking"] #auth-checking-screen {
+  display: flex !important;
+}
+
+html[data-auth-state="unauthenticated"] #view-library,
+html[data-auth-state="unauthenticated"] #view-reader,
+html[data-auth-state="unauthenticated"] .library-header,
+html[data-auth-state="unauthenticated"] #reader-header,
+html[data-auth-state="unauthenticated"] #paged-footer-bar,
+html[data-auth-state="unauthenticated"] .paged-footer-bar,
+html[data-auth-state="unauthenticated"] #drop-zone,
+html[data-auth-state="unauthenticated"] #drawer-backdrop,
+html[data-auth-state="unauthenticated"] #toc-drawer,
+html[data-auth-state="unauthenticated"] #settings-drawer,
+html[data-auth-state="unauthenticated"] #search-drawer,
+html[data-auth-state="unauthenticated"] #stats-modal,
+html[data-auth-state="unauthenticated"] #reading-ruler,
+html[data-auth-state="unauthenticated"] .reading-ruler,
+html[data-auth-state="unauthenticated"] .ruler-overlay-container,
+html[data-auth-state="unauthenticated"] #auth-checking-screen {
+  display: none !important;
+}
+
+html[data-auth-state="unauthenticated"] #auth-screen {
+  display: flex !important;
+}
+
+html[data-auth-state="unauthenticated"] #auth-screen.is-password-modal-open .auth-screen-inner {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html[data-auth-state="authenticated"] #auth-screen,
+html[data-auth-state="authenticated"] #auth-checking-screen {
+  display: none !important;
+}
+
+html[data-auth-state="checking"] body.parchment-texture::before,
+html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   display: none !important;
 }
 
@@ -7616,7 +7683,123 @@ body.ui-liquid-glass .btn-close-drawer svg {
   background: rgba(239, 68, 68, 0.1);
 }
 
-/* Auth Modály (Přihlášení & Nastavení/Změna hesla) */
+/* Stav ověřování přihlášení & samostatná přihlašovací stránka */
+.auth-checking-screen {
+  display: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-app);
+  position: relative;
+  z-index: 2500;
+}
+
+.auth-checking-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid var(--border-color);
+  border-top-color: var(--color-primary);
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-checking-spinner {
+    animation-duration: 2s;
+  }
+}
+
+.auth-screen {
+  display: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: calc(1.75rem + var(--safe-area-top)) calc(1.25rem + var(--safe-area-right)) calc(1.75rem + var(--safe-area-bottom)) calc(1.25rem + var(--safe-area-left));
+  background:
+    radial-gradient(circle at 20% 15%, rgba(59, 130, 246, 0.08), transparent 46%),
+    radial-gradient(circle at 82% 85%, rgba(59, 130, 246, 0.06), transparent 42%),
+    var(--bg-app);
+  position: relative;
+  z-index: 2500;
+}
+
+.auth-screen-inner {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.auth-screen-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+}
+
+.auth-screen-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: var(--color-primary-light);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 0.25rem;
+}
+
+.auth-screen-title {
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+
+.auth-screen-subtitle {
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  max-width: 340px;
+  line-height: 1.45;
+}
+
+.auth-card {
+  width: 100%;
+  background: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+  animation: modalEnter 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.auth-card-header {
+  padding: 1.3rem 1.5rem 1.1rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.auth-card-title {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+
+.auth-card-body {
+  padding: 1.4rem 1.5rem 1.5rem;
+}
+
+/* Auth Modály (Nastavení/Změna hesla) */
 .auth-modal-overlay {
   z-index: 2600;
 }
@@ -7806,13 +7989,16 @@ body.ui-liquid-glass .account-quota-section {
 body.ui-liquid-glass .account-popover-user-label,
 body.ui-liquid-glass .account-quota-title,
 body.ui-liquid-glass .auth-modal-subtitle,
-body.ui-liquid-glass .auth-invite-note {
+html.ui-liquid-glass .auth-modal-subtitle,
+body.ui-liquid-glass .auth-invite-note,
+html.ui-liquid-glass .auth-invite-note {
   color: var(--lq-glass-muted) !important;
 }
 
 body.ui-liquid-glass .account-popover-email,
 body.ui-liquid-glass .account-quota-text,
-body.ui-liquid-glass .auth-label {
+body.ui-liquid-glass .auth-label,
+html.ui-liquid-glass .auth-label {
   color: var(--lq-glass-text) !important;
 }
 
@@ -7844,16 +8030,69 @@ body.ui-liquid-glass .account-popover-btn-danger:hover {
   background: rgba(239, 68, 68, 0.14) !important;
 }
 
+html.ui-liquid-glass .auth-screen,
+body.ui-liquid-glass .auth-screen {
+  background:
+    radial-gradient(circle at 18% 16%, rgba(59, 130, 246, 0.16), transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(99, 102, 241, 0.12), transparent 44%),
+    var(--bg-app);
+}
+
+html.ui-liquid-glass .auth-screen-logo,
+body.ui-liquid-glass .auth-screen-logo {
+  background: var(--lq-glass-bg);
+  backdrop-filter: var(--lq-glass-blur);
+  -webkit-backdrop-filter: var(--lq-glass-blur);
+  border: 1px solid var(--lq-glass-border);
+  border-top-color: var(--lq-glass-border-top);
+  box-shadow: var(--lq-glass-rim), var(--lq-glass-shadow);
+}
+
+html.ui-liquid-glass .auth-card,
+body.ui-liquid-glass .auth-card {
+  background: var(--lq-panel-bg) !important;
+  backdrop-filter: var(--lq-panel-blur) !important;
+  -webkit-backdrop-filter: var(--lq-panel-blur) !important;
+  border: 1px solid var(--lq-glass-border) !important;
+  border-top-color: var(--lq-glass-border-top) !important;
+  border-bottom-color: var(--lq-glass-border-bottom, var(--lq-glass-border)) !important;
+  box-shadow: var(--lq-glass-rim), 0 24px 56px -12px rgba(0, 0, 0, 0.34) !important;
+  border-radius: 26px !important;
+  color: var(--lq-glass-text) !important;
+}
+
+html.ui-liquid-glass .auth-card-header,
+body.ui-liquid-glass .auth-card-header {
+  border-bottom-color: var(--lq-glass-divider) !important;
+}
+
+html.ui-liquid-glass .auth-screen-title,
+body.ui-liquid-glass .auth-screen-title,
+html.ui-liquid-glass .auth-card-title,
+body.ui-liquid-glass .auth-card-title {
+  color: var(--lq-glass-text) !important;
+}
+
+html.ui-liquid-glass .auth-screen-subtitle,
+body.ui-liquid-glass .auth-screen-subtitle {
+  color: var(--lq-glass-muted) !important;
+}
+
 body.ui-liquid-glass .auth-modal-overlay {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: rgba(15, 23, 42, 0.34) !important;
 }
 
+html[data-auth-state="unauthenticated"] body.ui-liquid-glass .auth-password-modal-overlay {
+  background: rgba(15, 23, 42, 0.24) !important;
+}
+
 body.ui-liquid-glass .auth-modal-content .modal-header {
   border-bottom-color: var(--lq-glass-divider) !important;
 }
 
+html.ui-liquid-glass .auth-input,
 body.ui-liquid-glass .auth-input {
   background: var(--lq-glass-track-bg) !important;
   border-color: var(--lq-glass-border) !important;
@@ -7861,15 +8100,18 @@ body.ui-liquid-glass .auth-input {
   border-radius: 12px !important;
 }
 
+html.ui-liquid-glass .auth-input:focus,
 body.ui-liquid-glass .auth-input:focus {
   border-color: var(--color-primary) !important;
   background: var(--lq-glass-bg-hover) !important;
 }
 
+html.ui-liquid-glass .auth-password-toggle,
 body.ui-liquid-glass .auth-password-toggle {
   color: var(--lq-glass-muted) !important;
 }
 
+html.ui-liquid-glass .auth-password-toggle:hover,
 body.ui-liquid-glass .auth-password-toggle:hover {
   color: var(--lq-glass-text) !important;
   background: var(--lq-glass-track-bg) !important;
