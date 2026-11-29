@@ -342,7 +342,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 .library-container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 3rem 1.5rem 5rem;
+  padding: calc(3rem + var(--safe-area-top)) max(1.5rem, var(--safe-area-right)) calc(5rem + var(--safe-area-bottom)) max(1.5rem, var(--safe-area-left));
   overflow-x: hidden;
   overflow-x: clip;
   max-width: 100vw;
@@ -615,7 +615,8 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-container {
-    padding: 1rem 0.75rem 3rem;
+    padding: calc(1.5rem + var(--safe-area-top)) max(0.75rem, var(--safe-area-right)) calc(3rem + var(--safe-area-bottom)) max(0.75rem, var(--safe-area-left));
+    overflow-x: clip;
   }
 
   .book-grid {
