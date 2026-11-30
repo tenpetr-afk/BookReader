@@ -350,22 +350,22 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 }
 
 .library-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "brand account"
-    "actions actions";
-  align-items: start;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
   column-gap: 1.5rem;
   row-gap: 1.25rem;
   margin-bottom: 2.5rem;
+  position: relative;
+  z-index: 20;
 }
 
 .brand-section {
-  grid-area: brand;
   display: flex;
   align-items: center;
   gap: 1rem;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
@@ -431,25 +431,74 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   color: var(--text-muted);
 }
 
-.library-header > .account-menu-wrapper {
-  grid-area: account;
-  justify-self: end;
-  align-self: start;
-}
-
 .library-actions {
-  grid-area: actions;
+  --lib-action-height: 44px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  width: 100%;
+  gap: 0.65rem;
+  flex: 0 1 auto;
+  margin-left: auto;
   max-width: 100%;
 }
 
+.library-tools-group {
+  display: inline-flex;
+  align-items: center;
+  height: var(--lib-action-height);
+  padding: 3px;
+  gap: 2px;
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.library-tools-group .library-tool-btn {
+  height: 100%;
+  padding: 0 0.85rem;
+  border: none;
+  border-radius: calc(var(--radius-md) - 3px);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-main);
+  font-size: 0.95rem;
+  font-weight: 600;
+  gap: 0.45rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.library-tools-group .library-tool-btn:hover {
+  background-color: var(--bg-hover);
+  transform: none;
+}
+
+.library-tools-group .library-tool-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.library-actions #btn-upload,
+.library-actions .btn-account-menu {
+  height: var(--lib-action-height);
+  padding-top: 0;
+  padding-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.library-actions #btn-upload .btn-text-extra {
+  display: none;
+}
+
 .library-actions .btn,
-.library-header > .account-menu-wrapper .btn-account-menu {
+.library-actions .account-menu-wrapper .btn-account-menu {
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -573,12 +622,24 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
    ========================================================================== */
 @media (min-width: 601px) and (max-width: 860px) {
   .library-actions {
+    --lib-action-height: 40px;
     gap: 0.5rem;
   }
 
-  .library-actions .btn {
-    padding: 0.55rem 0.9rem;
-    font-size: 0.9rem;
+  .library-tools-group .library-tool-btn {
+    padding: 0 0.68rem;
+    font-size: 0.88rem;
+    gap: 0.4rem;
+  }
+
+  .library-actions #btn-upload {
+    padding: 0 0.9rem;
+    font-size: 0.88rem;
+  }
+
+  .library-actions .btn-account-menu {
+    padding: 0 0.8rem 0 0.52rem;
+    font-size: 0.88rem;
   }
 
   .library-actions #btn-upload .btn-text-extra {
@@ -588,13 +649,26 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
 @media (min-width: 601px) and (max-width: 680px) {
   .library-actions {
-    gap: 0.45rem;
+    --lib-action-height: 38px;
+    gap: 0.4rem;
   }
 
-  .library-actions .btn {
-    padding: 0.52rem 0.75rem;
-    font-size: 0.875rem;
-    gap: 0.4rem;
+  .library-tools-group .library-tool-btn {
+    padding: 0 0.55rem;
+    font-size: 0.84rem;
+    gap: 0.35rem;
+  }
+
+  .library-actions #btn-upload {
+    padding: 0 0.75rem;
+    font-size: 0.84rem;
+    gap: 0.38rem;
+  }
+
+  .library-actions .btn-account-menu {
+    padding: 0 0.7rem 0 0.45rem;
+    font-size: 0.84rem;
+    gap: 0.38rem;
   }
 
   .library-actions #btn-upload .btn-text-long {
@@ -642,19 +716,17 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "brand account"
-      "actions actions";
-    align-items: start;
-    column-gap: 0.75rem;
-    row-gap: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
     width: 100%;
     margin-bottom: 1.5rem;
     box-sizing: border-box;
   }
 
   .brand-section {
+    flex: none;
     gap: 0.75rem;
     align-items: center;
     width: 100%;
@@ -694,27 +766,47 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-actions {
+    --lib-action-height: 44px;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
     gap: 0.5rem;
     width: 100%;
+    margin-left: 0;
     overflow: visible;
     box-sizing: border-box;
   }
 
-  .library-header > .account-menu-wrapper #account-btn-label,
+  .library-actions #account-btn-label,
   .library-actions .btn-text,
   .library-actions #sync-status-text {
     display: none;
   }
 
-  .library-header > .account-menu-wrapper #btn-account-menu,
-  .library-actions .btn {
-    padding: 0.6rem;
-    min-width: 44px;
-    height: 44px;
+  .library-tools-group {
+    height: var(--lib-action-height);
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+  }
+
+  .library-tools-group .library-tool-btn {
+    width: 40px;
+    min-width: 40px;
+    height: 100%;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+
+  .library-actions .account-menu-wrapper #btn-account-menu,
+  .library-actions #btn-upload {
+    height: var(--lib-action-height);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -723,11 +815,9 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
     box-sizing: border-box;
   }
 
-  .library-actions #btn-cloud-sync,
-  .library-actions #btn-toggle-stats-lib,
-  .library-actions #btn-toggle-settings-lib,
-  .library-header > .account-menu-wrapper #btn-account-menu {
+  .library-actions .account-menu-wrapper #btn-account-menu {
     width: 44px;
+    min-width: 44px;
     padding: 0;
   }
 
@@ -737,8 +827,8 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .library-actions #sync-status-dot {
     position: absolute;
-    top: 7px;
-    right: 7px;
+    top: 6px;
+    right: 6px;
     width: 8px;
     height: 8px;
     margin: 0;
@@ -751,7 +841,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   .library-actions #btn-upload {
     flex: 0 1 auto;
     min-width: 0;
-    padding: 0.6rem 0.85rem;
+    padding: 0 0.85rem;
     gap: 0.45rem;
   }
 
@@ -778,30 +868,37 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-actions {
+    --lib-action-height: 40px;
     gap: 0.35rem;
   }
 
-  .library-header > .account-menu-wrapper #btn-account-menu,
-  .library-actions .btn {
-    min-width: 40px;
-    height: 40px;
+  .library-tools-group {
     border-radius: 10px;
   }
 
-  .library-actions #btn-cloud-sync,
-  .library-actions #btn-toggle-stats-lib,
-  .library-actions #btn-toggle-settings-lib,
-  .library-header > .account-menu-wrapper #btn-account-menu {
+  .library-tools-group .library-tool-btn {
+    width: 36px;
+    min-width: 36px;
+    border-radius: 7px;
+  }
+
+  .library-actions .account-menu-wrapper #btn-account-menu,
+  .library-actions #btn-upload {
+    border-radius: 10px;
+  }
+
+  .library-actions .account-menu-wrapper #btn-account-menu {
     width: 40px;
+    min-width: 40px;
   }
 
   .library-actions #sync-status-dot {
-    top: 5px;
-    right: 5px;
+    top: 4px;
+    right: 4px;
   }
 
   .library-actions #btn-upload {
-    padding: 0.5rem 0.6rem;
+    padding: 0 0.6rem;
   }
 
   .library-actions #btn-upload .btn-text-long {
@@ -7542,6 +7639,34 @@ body.ui-liquid-glass .btn-secondary:active {
   transform: scale(0.96) !important;
 }
 
+body.ui-liquid-glass .library-tools-group.btn-secondary:hover,
+body.ui-liquid-glass .library-tools-group.btn-secondary:active {
+  transform: none !important;
+  background: var(--lq-glass-bg) !important;
+  border-color: var(--lq-glass-border) !important;
+  box-shadow: var(--lq-glass-rim), var(--lq-glass-shadow) !important;
+}
+
+body.ui-liquid-glass .library-tools-group .library-tool-btn {
+  border-radius: 9999px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--lq-glass-text) !important;
+}
+
+body.ui-liquid-glass .library-tools-group .library-tool-btn:hover {
+  background: var(--lq-glass-track-bg) !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+body.ui-liquid-glass .library-tools-group .library-tool-btn:active {
+  transform: scale(0.97) !important;
+}
+
 /* Crisp vector icons without artificial drop-shadow halos */
 body.ui-liquid-glass .dock-action-btn svg,
 body.ui-liquid-glass .btn-reader-menu-fab svg,
@@ -7561,7 +7686,8 @@ body.ui-liquid-glass .btn-close-drawer svg {
 
 .btn-account-menu {
   gap: 0.45rem;
-  padding: 0.52rem 0.9rem 0.52rem 0.62rem;
+  height: var(--lib-action-height, 44px);
+  padding: 0 0.9rem 0 0.62rem;
 }
 
 .account-avatar-badge {
