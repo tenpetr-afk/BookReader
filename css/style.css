@@ -497,6 +497,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   display: none;
 }
 
+.library-actions .account-menu-wrapper {
+  margin-left: 0.85rem;
+}
+
 .library-actions .btn,
 .library-actions .account-menu-wrapper .btn-account-menu {
   white-space: nowrap;
@@ -642,6 +646,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
     font-size: 0.88rem;
   }
 
+  .library-actions .account-menu-wrapper {
+    margin-left: 0.45rem;
+  }
+
   .library-actions #btn-upload .btn-text-extra {
     display: none;
   }
@@ -669,6 +677,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
     padding: 0 0.7rem 0 0.45rem;
     font-size: 0.84rem;
     gap: 0.38rem;
+  }
+
+  .library-actions .account-menu-wrapper {
+    margin-left: 0.25rem;
   }
 
   .library-actions #btn-upload .btn-text-long {
@@ -815,6 +827,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
     box-sizing: border-box;
   }
 
+  .library-actions .account-menu-wrapper {
+    margin-left: 0.35rem;
+  }
+
   .library-actions .account-menu-wrapper #btn-account-menu {
     width: 44px;
     min-width: 44px;
@@ -885,6 +901,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   .library-actions .account-menu-wrapper #btn-account-menu,
   .library-actions #btn-upload {
     border-radius: 10px;
+  }
+
+  .library-actions .account-menu-wrapper {
+    margin-left: 0.2rem;
   }
 
   .library-actions .account-menu-wrapper #btn-account-menu {
