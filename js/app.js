@@ -5077,7 +5077,7 @@ export class LuminaApp {
 
     const cloudBadgeHtml = !isCachedLocally
       ? `<span class="book-cloud-badge" title="Kniha je v cloudu – soubor se stáhne při prvním otevření" aria-label="Uloženo v cloudu">
-           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+           <svg width="13" height="13" viewBox="0.5 0 25 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
              <path d="M17.5 19H9a6.5 6.5 0 1 1 1.3-12.87A5.5 5.5 0 0 1 20.9 8.9 4.5 4.5 0 0 1 17.5 19Z"></path>
            </svg>
          </span>`
