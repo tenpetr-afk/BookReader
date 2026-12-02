@@ -382,6 +382,7 @@ export class LuminaApp {
       btnToggleStatsLib: document.getElementById("btn-toggle-stats-lib"),
       btnCloudSync: document.getElementById("btn-cloud-sync"),
       syncStatusText: document.getElementById("sync-status-text"),
+      syncStatusMobileText: document.getElementById("sync-status-mobile-text"),
       syncStatusDot: document.getElementById("sync-status-dot"),
       drawerBackdrop: document.getElementById("drawer-backdrop"),
       versionBadge: document.getElementById("app-version-badge"),
@@ -5354,6 +5355,19 @@ export class LuminaApp {
         textEl.textContent = "Chyba syncu";
       } else {
         textEl.textContent = "Cloud Sync";
+      }
+    }
+
+    const mobileTextEl = this.dom.syncStatusMobileText;
+    if (mobileTextEl) {
+      if (effectiveStatus === "syncing") {
+        mobileTextEl.textContent = "Sync…";
+      } else if (effectiveStatus === "offline") {
+        mobileTextEl.textContent = "Offline";
+      } else if (effectiveStatus === "error") {
+        mobileTextEl.textContent = "Chyba";
+      } else {
+        mobileTextEl.textContent = "Cloud";
       }
     }
 

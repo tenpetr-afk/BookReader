@@ -632,6 +632,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   overflow: visible;
 }
 
+.sync-status-mobile-text {
+  display: none;
+}
+
 .sync-status-dot {
   width: 7px;
   height: 7px;
@@ -763,7 +767,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-container {
-    padding: 1.25rem max(0.75rem, var(--safe-area-right)) calc(3rem + var(--safe-area-bottom)) max(0.75rem, var(--safe-area-left));
+    padding: 1.25rem max(0.75rem, var(--safe-area-right)) calc(6.5rem + var(--safe-area-bottom)) max(0.75rem, var(--safe-area-left));
     overflow-x: clip;
   }
 
@@ -826,24 +830,25 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-header {
-    padding: calc(0.75rem + var(--safe-area-top)) 0 0.75rem;
+    padding: calc(0.68rem + var(--safe-area-top)) 0 0.68rem;
   }
 
   .library-header-inner {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
-    padding: 0 max(0.75rem, var(--safe-area-right)) 0 max(0.75rem, var(--safe-area-left));
+    padding: 0 max(1rem, var(--safe-area-right)) 0 max(1rem, var(--safe-area-left));
     box-sizing: border-box;
   }
 
   .brand-section {
-    flex: none;
-    gap: 0.75rem;
+    flex: 1 1 auto;
+    gap: 0.72rem;
     align-items: center;
-    width: 100%;
+    min-width: 0;
   }
 
   .brand-icon {
@@ -878,179 +883,11 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
     line-height: 1.25;
     margin-top: 0.1rem;
   }
-
-  .library-actions {
-    --lib-action-height: 44px;
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    width: 100%;
-    margin-left: 0;
-    overflow: visible;
-    box-sizing: border-box;
-  }
-
-  .library-actions svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .library-actions .account-avatar-badge {
-    width: 24px;
-    height: 24px;
-    font-size: 0.78rem;
-  }
-
-  .library-actions .account-avatar-badge svg {
-    width: 15px;
-    height: 15px;
-  }
-
-  .library-actions #account-btn-label,
-  .library-actions .btn-text,
-  .library-actions #sync-status-text {
-    display: none;
-  }
-
-  .library-tools-group {
-    height: var(--lib-action-height);
-    padding: 3px;
-    gap: 2px;
-    border-radius: 12px;
-  }
-
-  .library-tools-group .library-tool-btn {
-    width: 40px;
-    min-width: 40px;
-    height: 100%;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 9px;
-    flex-shrink: 0;
-    box-sizing: border-box;
-  }
-
-  .library-actions .account-menu-wrapper #btn-account-menu,
-  .library-actions #btn-upload {
-    height: var(--lib-action-height);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    flex-shrink: 0;
-    box-sizing: border-box;
-  }
-
-  .library-actions .account-menu-wrapper {
-    margin-left: 0.35rem;
-  }
-
-  .library-actions .account-menu-wrapper::before {
-    left: -0.425rem;
-    height: 22px;
-  }
-
-  .library-actions .account-menu-wrapper #btn-account-menu {
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
-  }
-
-  .library-actions #btn-cloud-sync {
-    position: relative;
-  }
-
-  .library-actions #sync-status-dot {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 8px;
-    height: 8px;
-    margin: 0;
-    border: 1.5px solid var(--bg-surface);
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 2;
-  }
-
-  .library-actions #btn-upload {
-    flex: 0 1 auto;
-    min-width: 0;
-    padding: 0 0.85rem;
-    gap: 0.45rem;
-  }
-
-  .library-actions #btn-upload svg {
-    flex-shrink: 0;
-  }
-
-  .library-actions #btn-upload .btn-text {
-    display: inline;
-    font-size: 0.85rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .library-actions #btn-upload .btn-text-extra {
-    display: none;
-  }
 }
 
 @media (max-width: 360px) {
   .brand-title {
     font-size: 1.25rem;
-  }
-
-  .library-actions {
-    --lib-action-height: 40px;
-    gap: 0.35rem;
-  }
-
-  .library-tools-group {
-    border-radius: 10px;
-  }
-
-  .library-tools-group .library-tool-btn {
-    width: 36px;
-    min-width: 36px;
-    border-radius: 7px;
-  }
-
-  .library-actions .account-menu-wrapper #btn-account-menu,
-  .library-actions #btn-upload {
-    border-radius: 10px;
-  }
-
-  .library-actions .account-menu-wrapper {
-    margin-left: 0.2rem;
-  }
-
-  .library-actions .account-menu-wrapper::before {
-    left: -0.275rem;
-    height: 20px;
-  }
-
-  .library-actions .account-menu-wrapper #btn-account-menu {
-    width: 40px;
-    min-width: 40px;
-  }
-
-  .library-actions #sync-status-dot {
-    top: 4px;
-    right: 4px;
-  }
-
-  .library-actions #btn-upload {
-    padding: 0 0.6rem;
-  }
-
-  .library-actions #btn-upload .btn-text-long {
-    display: none;
   }
 }
 
@@ -8591,5 +8428,244 @@ body.ui-liquid-glass .auth-password-toggle:hover {
   color: var(--lq-glass-text) !important;
   background: var(--lq-glass-track-bg) !important;
 }
+
+/* ==========================================================================
+   Mobilní plovoucí spodní lišta akcí na hlavní stránce (<= 600px)
+   ========================================================================== */
+@media (max-width: 600px) {
+  .library-actions,
+  body.ui-liquid-glass .library-actions {
+    --lib-action-height: 54px;
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(12px, calc(var(--safe-area-bottom) + 6px));
+    z-index: 60;
+    width: min(440px, calc(100vw - max(24px, var(--safe-area-left) + var(--safe-area-right))));
+    max-width: 100%;
+    height: 64px;
+    padding: 5px;
+    margin-left: 0;
+    border-radius: 9999px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 2px;
+    box-sizing: border-box;
+    overflow: visible;
+    background: var(--lq-glass-bg);
+    backdrop-filter: blur(28px) saturate(175%);
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    border: 1px solid var(--lq-glass-border);
+    border-top-color: var(--lq-glass-border-top);
+    box-shadow: var(--lq-glass-rim), 0 14px 34px -6px rgba(0, 0, 0, 0.28);
+  }
+
+  .library-actions .library-tools-group,
+  body.ui-liquid-glass .library-actions .library-tools-group,
+  body.parchment-texture .library-actions .library-tools-group {
+    display: contents !important;
+  }
+
+  body.parchment-texture .library-actions .library-tools-group::before,
+  body.parchment-texture .library-actions .btn-secondary::before {
+    content: none !important;
+    display: none !important;
+  }
+
+  .library-actions .account-menu-wrapper {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    margin-left: 0;
+    display: flex;
+    position: relative;
+  }
+
+  .library-actions .account-menu-wrapper::before {
+    display: none !important;
+  }
+
+  .library-actions .library-tool-btn,
+  .library-actions #btn-upload,
+  .library-actions .account-menu-wrapper #btn-account-menu,
+  body.ui-liquid-glass .library-actions .library-tool-btn,
+  body.ui-liquid-glass .library-actions #btn-upload,
+  body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100% !important;
+    min-height: 0 !important;
+    padding: 4px 2px !important;
+    margin: 0;
+    border: none !important;
+    border-radius: 9999px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    color: var(--lq-glass-text) !important;
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+    transform: none !important;
+    transition: background 0.18s ease, transform 0.18s var(--lq-spring-easing), box-shadow 0.18s ease, color 0.18s ease !important;
+  }
+
+  .library-actions .account-menu-wrapper #btn-account-menu,
+  body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu {
+    width: 100%;
+  }
+
+  .library-actions .library-tool-btn:hover,
+  .library-actions .account-menu-wrapper #btn-account-menu:hover,
+  body.ui-liquid-glass .library-actions .library-tool-btn:hover,
+  body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu:hover {
+    background: var(--lq-glass-track-bg) !important;
+    transform: none !important;
+    box-shadow: none !important;
+  }
+
+  .library-actions #btn-upload,
+  body.ui-liquid-glass .library-actions #btn-upload,
+  .library-actions .library-tool-btn.active,
+  .library-actions .account-menu-wrapper #btn-account-menu[aria-expanded="true"],
+  body.ui-liquid-glass .library-actions .library-tool-btn.active,
+  body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu[aria-expanded="true"] {
+    background: var(--lq-segment-thumb-bg) !important;
+    box-shadow: var(--lq-segment-thumb-shadow) !important;
+    color: var(--lq-segment-active-text) !important;
+  }
+
+  .library-actions #btn-upload:hover,
+  body.ui-liquid-glass .library-actions #btn-upload:hover {
+    background: var(--lq-segment-thumb-bg) !important;
+    box-shadow: var(--lq-segment-thumb-shadow) !important;
+    transform: none !important;
+  }
+
+  .library-actions .library-tool-btn:active,
+  .library-actions #btn-upload:active,
+  .library-actions .account-menu-wrapper #btn-account-menu:active,
+  body.ui-liquid-glass .library-actions .library-tool-btn:active,
+  body.ui-liquid-glass .library-actions #btn-upload:active,
+  body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu:active {
+    transform: scale(0.95) !important;
+  }
+
+  .library-actions .library-tool-btn svg,
+  .library-actions #btn-upload svg,
+  .library-actions .btn-account-menu svg {
+    width: 21px;
+    height: 21px;
+    flex-shrink: 0;
+  }
+
+  .library-actions .sync-icon-wrap {
+    width: 21px;
+    height: 21px;
+    padding-right: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .library-actions .account-avatar-badge {
+    width: 21px;
+    height: 21px;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+  }
+
+  .library-actions .account-avatar-badge svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .library-actions #sync-status-text {
+    display: none !important;
+  }
+
+  .library-actions .sync-status-mobile-text,
+  .library-actions .btn-text,
+  .library-actions #account-btn-label {
+    display: block !important;
+    font-size: 0.65rem !important;
+    font-weight: 600 !important;
+    line-height: 1.15 !important;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    color: inherit;
+  }
+
+  .library-actions #btn-upload .btn-text-long,
+  .library-actions #btn-upload .btn-text-extra {
+    display: none !important;
+  }
+
+  .library-actions #sync-status-dot {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 7px);
+    right: auto;
+    width: 8px;
+    height: 8px;
+    margin: 0;
+    border: 1.5px solid var(--bg-surface);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .library-actions .account-popover {
+    top: auto;
+    bottom: calc(100% + 14px);
+    right: 0;
+    width: min(295px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    transform-origin: bottom right;
+  }
+}
+
+@media (max-width: 360px) {
+  .library-actions,
+  body.ui-liquid-glass .library-actions {
+    width: min(440px, calc(100vw - 16px));
+    height: 60px;
+    padding: 4px;
+  }
+
+  .library-actions .library-tool-btn svg,
+  .library-actions #btn-upload svg,
+  .library-actions .btn-account-menu svg,
+  .library-actions .sync-icon-wrap,
+  .library-actions .account-avatar-badge {
+    width: 19px;
+    height: 19px;
+  }
+
+  .library-actions .sync-status-mobile-text,
+  .library-actions .btn-text,
+  .library-actions #account-btn-label {
+    font-size: 0.6rem !important;
+  }
+
+  .library-actions #sync-status-dot {
+    top: 5px;
+    left: calc(50% + 6px);
+  }
+}
+
 
 
