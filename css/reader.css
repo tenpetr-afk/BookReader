@@ -358,10 +358,10 @@ body:not(.is-pdf-mode) .paged-content:not(.is-pdf-mode) > *:last-child *:last-ch
   box-shadow: none !important;
   color: var(--text-main, currentColor) !important;
   padding: 0 !important;
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px !important;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px !important;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -386,10 +386,10 @@ body:not(.is-pdf-mode) .paged-content:not(.is-pdf-mode) > *:last-child *:last-ch
   align-items: center;
   justify-content: center;
   border-radius: 50% !important;
-  min-width: 38px;
-  min-height: 38px !important;
-  width: 38px;
-  height: 38px;
+  min-width: 34px;
+  min-height: 34px !important;
+  width: 34px;
+  height: 34px;
   transition: transform var(--transition-fast, 0.15s), background-color var(--transition-fast, 0.15s), color var(--transition-fast, 0.15s);
 }
 
@@ -650,8 +650,8 @@ html.mode-vertical .footer-actions-group .ruler-split-pill.is-active .pill-actio
 }
 
 .btn-reader-menu-fab {
-  width: 36px;
-  height: 34px;
+  width: 34px;
+  height: 32px;
   border-radius: 8px;
   background: var(--bg-surface-elevated, var(--bg-secondary, #ffffff));
   backdrop-filter: none;
@@ -886,8 +886,8 @@ html.mode-vertical .footer-actions-group .ruler-split-pill.is-active .pill-actio
 }
 
 .dock-action-btn {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: var(--bg-surface-elevated, var(--bg-secondary, #ffffff));
   backdrop-filter: none;
@@ -908,8 +908,8 @@ html.mode-vertical .footer-actions-group .ruler-split-pill.is-active .pill-actio
 .dock-action-btn svg {
   display: block;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   pointer-events: none;
   stroke: var(--text-color, var(--text-main, currentColor));
 }
@@ -3052,10 +3052,10 @@ html.mode-vertical #btn-toggle-bookmark,
 [data-reading-mode="vertical"] #btn-back-library,
 [data-reading-mode="vertical"] .btn-bookmark-toggle,
 [data-reading-mode="vertical"] #btn-toggle-bookmark {
-  width: 38px !important;
-  height: 38px !important;
-  min-width: 38px !important;
-  min-height: 38px !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
   padding: 0 !important;
   border-radius: 50% !important;
   cursor: pointer !important;
@@ -3079,8 +3079,8 @@ html.mode-vertical .btn-back-library svg,
 [data-reading-mode="vertical"] .btn-back-library svg {
   color: var(--text-color, var(--text-main, currentColor)) !important;
   stroke: var(--text-color, var(--text-main, currentColor)) !important;
-  width: 20px !important;
-  height: 20px !important;
+  width: 18px !important;
+  height: 18px !important;
 }
 
 /* Plná transparentnost a průchodnost podkladových lišt */
@@ -3677,8 +3677,8 @@ body.is-pdf-mode:not(.mode-vertical) .pdf-spread-container > .pdf-page-slot {
   }
 
   .action-cluster-top-actions .dock-action-btn {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
   }
 }
 
@@ -4264,8 +4264,8 @@ body.ui-liquid-glass .popover-slider-wrapper .slider-input.is-active::-moz-range
 
 /* Floating Action Menu Button (FAB) & Floating Dock */
 body.ui-liquid-glass .btn-reader-menu-fab {
-  width: 36px !important;
-  height: 36px !important;
+  width: 34px !important;
+  height: 34px !important;
   background: var(--lq-glass-bg) !important;
   backdrop-filter: var(--lq-glass-blur) !important;
   -webkit-backdrop-filter: var(--lq-glass-blur) !important;

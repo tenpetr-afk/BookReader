@@ -4,18 +4,18 @@
  * pravítko (ruler) a statistické dashboardy do jednoho celku.
  */
 
-import { storage, computeFileHash, isTouchCapableDevice, getBookProgressTimestamp } from "./storage.js?v=2.9.11";
+import { storage, computeFileHash, isTouchCapableDevice, getBookProgressTimestamp } from "./storage.js?v=2.9.12";
 import {
   EpubParser,
   buildChapterTextIndex,
   captureViewportAnchor,
   mapAnchorToPageIndex,
   mapAnchorToVerticalOffset
-} from "./epub-parser.js?v=2.9.11";
-import { PDFLoader } from "./pdf-loader.js?v=2.9.11";
-import { tracker, ReadingTracker } from "./tracker.js?v=2.9.11";
-import { ReadingRuler } from "./ruler.js?v=2.9.11";
-import { StatsCharts } from "./charts.js?v=2.9.11";
+} from "./epub-parser.js?v=2.9.12";
+import { PDFLoader } from "./pdf-loader.js?v=2.9.12";
+import { tracker, ReadingTracker } from "./tracker.js?v=2.9.12";
+import { ReadingRuler } from "./ruler.js?v=2.9.12";
+import { StatsCharts } from "./charts.js?v=2.9.12";
 import {
   initAuth,
   signInWithEmail,
@@ -30,12 +30,12 @@ import {
   ensureActiveUserIsolation,
   setAuthVisibilityState,
   translateAuthError
-} from "./auth.js?v=2.9.11";
-import { supabaseSync } from "./supabase-sync.js?v=2.9.11";
-import { supabase } from "./supabase-client.js?v=2.9.11";
-import * as TextParser from "./text-parser.js?v=2.9.11";
+} from "./auth.js?v=2.9.12";
+import { supabaseSync } from "./supabase-sync.js?v=2.9.12";
+import { supabase } from "./supabase-client.js?v=2.9.12";
+import * as TextParser from "./text-parser.js?v=2.9.12";
 
-export const APP_VERSION = "v2.9.11";
+export const APP_VERSION = "v2.9.12";
 
 const HTML_BIONIC_REGEX = /(<(?:script|style|code|pre|svg)\b[^>]*>[\s\S]*?<\/(?:script|style|code|pre|svg)>|<b\b[^>]*class=["'][^"']*bionic-(?:fixation|bold)[^"']*["'][^>]*>[\s\S]*?<\/b>|<!--[\s\S]*?-->|<[^>]+>|&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)|([\p{L}\p{N}]+)/giu;
 const BIONIC_BLOCK_SELECTOR = "p, li, blockquote, h1, h2, h3, h4, h5, h6, dd, dt";
@@ -5067,7 +5067,7 @@ export class LuminaApp {
       ? `<img src="${book.coverDataUrl}" alt="${book.title}" class="book-cover-img" />`
       : `<div class="book-cover-placeholder">
            <span class="cover-icon" aria-hidden="true">
-             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                <path d="M2 6.5A2.5 2.5 0 0 1 4.5 4H10a2 2 0 0 1 2 2v13.5a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 1 2 15.5v-9Z"/>
                <path d="M22 6.5A2.5 2.5 0 0 0 19.5 4H14a2 2 0 0 0-2 2v13.5a1.5 1.5 0 0 1 1.5-1.5h6A2.5 2.5 0 0 0 22 15.5v-9Z"/>
              </svg>
@@ -5077,7 +5077,7 @@ export class LuminaApp {
 
     const cloudBadgeHtml = !isCachedLocally
       ? `<span class="book-cloud-badge" title="Kniha je v cloudu – soubor se stáhne při prvním otevření" aria-label="Uloženo v cloudu">
-           <svg width="13" height="13" viewBox="0.5 0 25 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+           <svg width="11" height="11" viewBox="0.5 0 25 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
              <path d="M17.5 19H9a6.5 6.5 0 1 1 1.3-12.87A5.5 5.5 0 0 1 20.9 8.9 4.5 4.5 0 0 1 17.5 19Z"></path>
            </svg>
          </span>`
@@ -5100,7 +5100,7 @@ export class LuminaApp {
         ${loadingOverlayHtml}
         <div class="book-card-actions">
           <button class="btn-delete-book" title="Odebrat knihu" data-id="${book.id}">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
           </button>
         </div>
       </div>
