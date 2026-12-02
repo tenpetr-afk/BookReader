@@ -8525,30 +8525,25 @@ body.ui-liquid-glass .auth-password-toggle:hover {
   }
 
   .library-actions .library-tool-btn:hover,
+  .library-actions #btn-upload:hover,
   .library-actions .account-menu-wrapper #btn-account-menu:hover,
   body.ui-liquid-glass .library-actions .library-tool-btn:hover,
+  body.ui-liquid-glass .library-actions #btn-upload:hover,
   body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu:hover {
     background: var(--lq-glass-track-bg) !important;
     transform: none !important;
     box-shadow: none !important;
   }
 
-  .library-actions #btn-upload,
-  body.ui-liquid-glass .library-actions #btn-upload,
   .library-actions .library-tool-btn.active,
+  .library-actions #btn-upload.active,
   .library-actions .account-menu-wrapper #btn-account-menu[aria-expanded="true"],
   body.ui-liquid-glass .library-actions .library-tool-btn.active,
+  body.ui-liquid-glass .library-actions #btn-upload.active,
   body.ui-liquid-glass .library-actions .account-menu-wrapper #btn-account-menu[aria-expanded="true"] {
     background: var(--lq-segment-thumb-bg) !important;
     box-shadow: var(--lq-segment-thumb-shadow) !important;
     color: var(--lq-segment-active-text) !important;
-  }
-
-  .library-actions #btn-upload:hover,
-  body.ui-liquid-glass .library-actions #btn-upload:hover {
-    background: var(--lq-segment-thumb-bg) !important;
-    box-shadow: var(--lq-segment-thumb-shadow) !important;
-    transform: none !important;
   }
 
   .library-actions .library-tool-btn:active,
