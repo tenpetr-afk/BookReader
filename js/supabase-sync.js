@@ -4,10 +4,10 @@
  * obousměrnou synchronizaci mezi zařízeními a offline-first fungování.
  */
 
-import { supabase, STORAGE_BUCKET, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-client.js?v=2.9.12';
-import { storage, computeFileHash, getBookProgressTimestamp } from './storage.js?v=2.9.12';
-import { EpubParser } from './epub-parser.js?v=2.9.12';
-import { getCurrentUser, getAccessToken, fetchQuotaStatus } from './auth.js?v=2.9.12';
+import { supabase, STORAGE_BUCKET, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-client.js?v=2.9.14';
+import { storage, computeFileHash, getBookProgressTimestamp } from './storage.js?v=2.9.14';
+import { EpubParser } from './epub-parser.js?v=2.9.14';
+import { getCurrentUser, getAccessToken, fetchQuotaStatus } from './auth.js?v=2.9.14';
 
 const AUTO_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const AUTO_CLEANUP_STORAGE_KEY_PREFIX = "lumina_last_cloud_cleanup_";
@@ -2940,7 +2940,7 @@ export class SupabaseSync {
     if (!userId) return null;
 
     try {
-      const { ReadingTracker } = await import("./tracker.js?v=2.9.12");
+      const { ReadingTracker } = await import("./tracker.js?v=2.9.14");
       const localStats = await ReadingTracker.computeGlobalStats();
       const hasDeletedTombstones = (typeof storage.getDeletedSessionIds === "function" && storage.getDeletedSessionIds().length > 0);
 

@@ -345,7 +345,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   width: 100%;
   max-width: 100vw;
   margin: 0;
-  padding: 1.5rem max(1rem, var(--safe-area-right)) calc(4.5rem + var(--safe-area-bottom)) max(1rem, var(--safe-area-left));
+  padding: 1.6rem max(1.125rem, var(--safe-area-right)) calc(4.5rem + var(--safe-area-bottom)) max(1.125rem, var(--safe-area-left));
   overflow-x: hidden;
   overflow-x: clip;
   box-sizing: border-box;
@@ -358,7 +358,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   width: 100%;
   border-bottom: 1px solid var(--border-color);
   box-shadow: var(--shadow-sm);
-  padding: calc(0.6rem + var(--safe-area-top)) 0 0.6rem;
+  padding: calc(0.72rem + var(--safe-area-top)) 0 0.72rem;
   box-sizing: border-box;
   transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
 }
@@ -391,8 +391,8 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 .brand-section {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  flex: 1 1 210px;
+  gap: 0.85rem;
+  flex: 1 1 235px;
   min-width: 0;
 }
 
@@ -400,12 +400,12 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   background: var(--bg-surface);
   color: var(--color-primary);
-  padding: 0.35rem;
-  border-radius: 10px;
+  padding: 0.4rem;
+  border-radius: 11px;
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--border-color);
   flex-shrink: 0;
@@ -425,12 +425,12 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 .brand-title-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   flex-wrap: wrap;
 }
 
 .brand-title {
-  font-size: 1.45rem;
+  font-size: 1.7rem;
   line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -442,9 +442,9 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 .app-version-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 0.1rem 0.45rem;
+  padding: 0.12rem 0.48rem;
   border-radius: var(--radius-full);
   background: var(--bg-hover);
   color: var(--text-muted);
@@ -455,17 +455,17 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 }
 
 .brand-tagline {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   color: var(--text-muted);
 }
 
 .library-actions {
-  --lib-action-height: 36px;
+  --lib-action-height: 40px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.58rem;
   flex: 0 1 auto;
   margin-left: auto;
   max-width: 100%;
@@ -489,15 +489,15 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 .library-tools-group .library-tool-btn {
   height: 100%;
   min-height: 0;
-  padding: 0 0.7rem;
+  padding: 0 0.78rem;
   border: none;
   border-radius: calc(var(--radius-md) - 3px);
   background-color: transparent;
   box-shadow: none;
   color: var(--text-main);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  gap: 0.38rem;
+  gap: 0.42rem;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -518,16 +518,16 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   min-height: 0;
   padding-top: 0;
   padding-bottom: 0;
-  font-size: 0.85rem;
-  gap: 0.38rem;
+  font-size: 0.9rem;
+  gap: 0.42rem;
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
 }
 
 .library-actions #btn-upload {
-  padding-left: 0.9rem;
-  padding-right: 0.9rem;
+  padding-left: 1.05rem;
+  padding-right: 1.05rem;
 }
 
 .library-actions #btn-upload .btn-text-extra {
@@ -535,17 +535,17 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 }
 
 .library-actions .account-menu-wrapper {
-  margin-left: 0.65rem;
+  margin-left: 0.75rem;
 }
 
 .library-actions .account-menu-wrapper::before {
   content: "";
   position: absolute;
-  left: -0.58rem;
+  left: -0.66rem;
   top: 50%;
   transform: translateY(-50%);
   width: 1px;
-  height: 18px;
+  height: 21px;
   background-color: var(--border-color);
   pointer-events: none;
 }
@@ -633,13 +633,13 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 }
 
 .sync-status-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex-shrink: 0;
   border-radius: 50%;
   background-color: var(--text-muted);
   display: inline-block;
-  margin-left: 0.05rem;
+  margin-left: 0.08rem;
   transition: background-color var(--transition-fast), transform var(--transition-fast);
 }
 
@@ -677,33 +677,33 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
    ========================================================================== */
 @media (min-width: 601px) and (max-width: 860px) {
   .library-actions {
-    --lib-action-height: 34px;
-    gap: 0.45rem;
+    --lib-action-height: 40px;
+    gap: 0.5rem;
   }
 
   .library-tools-group .library-tool-btn {
-    padding: 0 0.58rem;
-    font-size: 0.82rem;
-    gap: 0.35rem;
+    padding: 0 0.68rem;
+    font-size: 0.88rem;
+    gap: 0.4rem;
   }
 
   .library-actions #btn-upload {
-    padding: 0 0.8rem;
-    font-size: 0.82rem;
+    padding: 0 0.9rem;
+    font-size: 0.88rem;
   }
 
   .library-actions .btn-account-menu {
-    padding: 0 0.68rem 0 0.38rem;
-    font-size: 0.82rem;
+    padding: 0 0.8rem 0 0.52rem;
+    font-size: 0.88rem;
   }
 
   .library-actions .account-menu-wrapper {
-    margin-left: 0.4rem;
+    margin-left: 0.45rem;
   }
 
   .library-actions .account-menu-wrapper::before {
-    left: -0.45rem;
-    height: 18px;
+    left: -0.475rem;
+    height: 22px;
   }
 
   .library-actions #btn-upload .btn-text-extra {
@@ -713,26 +713,26 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
 @media (min-width: 601px) and (max-width: 680px) {
   .library-actions {
-    --lib-action-height: 32px;
-    gap: 0.35rem;
+    --lib-action-height: 38px;
+    gap: 0.4rem;
   }
 
   .library-tools-group .library-tool-btn {
-    padding: 0 0.5rem;
-    font-size: 0.8rem;
-    gap: 0.3rem;
+    padding: 0 0.55rem;
+    font-size: 0.84rem;
+    gap: 0.35rem;
   }
 
   .library-actions #btn-upload {
-    padding: 0 0.7rem;
-    font-size: 0.8rem;
-    gap: 0.34rem;
+    padding: 0 0.75rem;
+    font-size: 0.84rem;
+    gap: 0.38rem;
   }
 
   .library-actions .btn-account-menu {
-    padding: 0 0.6rem 0 0.36rem;
-    font-size: 0.8rem;
-    gap: 0.34rem;
+    padding: 0 0.7rem 0 0.45rem;
+    font-size: 0.84rem;
+    gap: 0.38rem;
   }
 
   .library-actions .account-menu-wrapper {
@@ -741,7 +741,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .library-actions .account-menu-wrapper::before {
     left: -0.325rem;
-    height: 16px;
+    height: 20px;
   }
 
   .library-actions #btn-upload .btn-text-long {
@@ -763,41 +763,77 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   }
 
   .library-container {
-    padding: 1.1rem max(0.7rem, var(--safe-area-right)) calc(3rem + var(--safe-area-bottom)) max(0.7rem, var(--safe-area-left));
+    padding: 1.25rem max(0.75rem, var(--safe-area-right)) calc(3rem + var(--safe-area-bottom)) max(0.75rem, var(--safe-area-left));
     overflow-x: clip;
   }
 
   .book-grid {
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 0.7rem;
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .book-card {
+    border-radius: var(--radius-lg);
+  }
+
+  .book-cloud-badge {
+    width: 26px;
+    height: 26px;
+    top: 0.5rem;
+    left: 0.5rem;
+  }
+
+  .book-cloud-badge svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .book-card-actions {
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .btn-delete-book {
+    width: 32px;
+    height: 32px;
+  }
+
+  .btn-delete-book svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .cover-icon svg {
+    width: 36px;
+    height: 36px;
   }
 
   .book-info {
-    padding: 0.55rem 0.65rem;
+    padding: 0.65rem 0.75rem;
   }
 
   .book-title {
-    font-size: 0.82rem;
+    font-size: 0.88rem;
   }
 
   .book-author {
-    font-size: 0.72rem;
-    margin-bottom: 0.55rem;
+    font-size: 0.76rem;
+    margin-bottom: 0.65rem;
   }
 
   .book-meta-text {
-    font-size: 0.66rem;
+    font-size: 0.7rem;
   }
 
   .library-header {
-    padding: calc(0.6rem + var(--safe-area-top)) 0 0.6rem;
+    padding: calc(0.75rem + var(--safe-area-top)) 0 0.75rem;
   }
 
   .library-header-inner {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.6rem;
+    gap: 0.75rem;
     width: 100%;
     padding: 0 max(0.75rem, var(--safe-area-right)) 0 max(0.75rem, var(--safe-area-left));
     box-sizing: border-box;
@@ -805,55 +841,71 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .brand-section {
     flex: none;
-    gap: 0.6rem;
+    gap: 0.75rem;
     align-items: center;
     width: 100%;
   }
 
   .brand-icon {
-    width: 32px;
-    height: 32px;
-    padding: 0.25rem;
-    border-radius: 9px;
+    width: 40px;
+    height: 40px;
+    padding: 0.35rem;
+    border-radius: 11px;
     flex-shrink: 0;
   }
 
   .brand-icon svg {
-    width: 17px;
-    height: 17px;
+    width: 22px;
+    height: 22px;
   }
 
   .brand-title-wrap {
-    gap: 0.4rem;
+    gap: 0.45rem;
   }
 
   .brand-title {
-    font-size: 1.25rem;
+    font-size: 1.45rem;
     line-height: 1.2;
   }
 
   .app-version-badge {
-    font-size: 0.66rem;
-    padding: 0.08rem 0.4rem;
+    font-size: 0.7rem;
+    padding: 0.1rem 0.45rem;
   }
 
   .brand-tagline {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     line-height: 1.25;
     margin-top: 0.1rem;
   }
 
   .library-actions {
-    --lib-action-height: 36px;
+    --lib-action-height: 44px;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.45rem;
+    gap: 0.5rem;
     width: 100%;
     margin-left: 0;
     overflow: visible;
     box-sizing: border-box;
+  }
+
+  .library-actions svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .library-actions .account-avatar-badge {
+    width: 24px;
+    height: 24px;
+    font-size: 0.78rem;
+  }
+
+  .library-actions .account-avatar-badge svg {
+    width: 15px;
+    height: 15px;
   }
 
   .library-actions #account-btn-label,
@@ -864,20 +916,20 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .library-tools-group {
     height: var(--lib-action-height);
-    padding: 2px;
+    padding: 3px;
     gap: 2px;
-    border-radius: 10px;
+    border-radius: 12px;
   }
 
   .library-tools-group .library-tool-btn {
-    width: 34px;
-    min-width: 34px;
+    width: 40px;
+    min-width: 40px;
     height: 100%;
     padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
+    border-radius: 9px;
     flex-shrink: 0;
     box-sizing: border-box;
   }
@@ -888,23 +940,23 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 10px;
+    border-radius: 12px;
     flex-shrink: 0;
     box-sizing: border-box;
   }
 
   .library-actions .account-menu-wrapper {
-    margin-left: 0.3rem;
+    margin-left: 0.35rem;
   }
 
   .library-actions .account-menu-wrapper::before {
-    left: -0.375rem;
-    height: 18px;
+    left: -0.425rem;
+    height: 22px;
   }
 
   .library-actions .account-menu-wrapper #btn-account-menu {
-    width: 36px;
-    min-width: 36px;
+    width: 44px;
+    min-width: 44px;
     padding: 0;
   }
 
@@ -914,10 +966,10 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .library-actions #sync-status-dot {
     position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 7px;
-    height: 7px;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
     margin: 0;
     border: 1.5px solid var(--bg-surface);
     border-radius: 50%;
@@ -928,8 +980,8 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
   .library-actions #btn-upload {
     flex: 0 1 auto;
     min-width: 0;
-    padding: 0 0.75rem;
-    gap: 0.38rem;
+    padding: 0 0.85rem;
+    gap: 0.45rem;
   }
 
   .library-actions #btn-upload svg {
@@ -938,7 +990,7 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .library-actions #btn-upload .btn-text {
     display: inline;
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -951,27 +1003,27 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
 @media (max-width: 360px) {
   .brand-title {
-    font-size: 1.15rem;
+    font-size: 1.25rem;
   }
 
   .library-actions {
-    --lib-action-height: 34px;
-    gap: 0.3rem;
+    --lib-action-height: 40px;
+    gap: 0.35rem;
   }
 
   .library-tools-group {
-    border-radius: 9px;
+    border-radius: 10px;
   }
 
   .library-tools-group .library-tool-btn {
-    width: 32px;
-    min-width: 32px;
+    width: 36px;
+    min-width: 36px;
     border-radius: 7px;
   }
 
   .library-actions .account-menu-wrapper #btn-account-menu,
   .library-actions #btn-upload {
-    border-radius: 9px;
+    border-radius: 10px;
   }
 
   .library-actions .account-menu-wrapper {
@@ -980,21 +1032,21 @@ html[data-auth-state="unauthenticated"] body.parchment-texture::before {
 
   .library-actions .account-menu-wrapper::before {
     left: -0.275rem;
-    height: 16px;
+    height: 20px;
   }
 
   .library-actions .account-menu-wrapper #btn-account-menu {
-    width: 34px;
-    min-width: 34px;
+    width: 40px;
+    min-width: 40px;
   }
 
   .library-actions #sync-status-dot {
-    top: 3px;
-    right: 3px;
+    top: 4px;
+    right: 4px;
   }
 
   .library-actions #btn-upload {
-    padding: 0 0.55rem;
+    padding: 0 0.6rem;
   }
 
   .library-actions #btn-upload .btn-text-long {
@@ -1039,13 +1091,13 @@ body.dragging-file .drop-zone-overlay {
 /* Mřížka knih (Book Grid) */
 .book-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 1.125rem;
 }
 
 .book-card {
   background: var(--bg-surface);
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid var(--border-color);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
@@ -1121,7 +1173,7 @@ body.dragging-file .drop-zone-overlay {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.1rem;
+  padding: 1.3rem;
   text-align: center;
   background: var(--bg-app, var(--bg-theme, var(--bg-surface-elevated)));
   color: var(--text-main, #0f172a);
@@ -1134,23 +1186,23 @@ body.dragging-file .drop-zone-overlay {
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.72rem;
   opacity: 0.85;
 }
 
 .cover-title {
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 0.94rem;
   line-height: 1.3;
 }
 
 .book-cloud-badge {
   position: absolute;
-  top: 0.4rem;
-  left: 0.4rem;
+  top: 0.45rem;
+  left: 0.45rem;
   z-index: 2;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-full);
   background: rgba(15, 23, 42, 0.58);
   color: #f8fafc;
@@ -1227,8 +1279,8 @@ body.dragging-file .drop-zone-overlay {
 
 .book-card-actions {
   position: absolute;
-  top: 0.4rem;
-  right: 0.4rem;
+  top: 0.45rem;
+  right: 0.45rem;
   z-index: 2;
   opacity: 0;
   transition: opacity var(--transition-fast);
@@ -1243,8 +1295,8 @@ body.dragging-file .drop-zone-overlay {
   color: #ffffff;
   border: none;
   border-radius: var(--radius-full);
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1257,16 +1309,16 @@ body.dragging-file .drop-zone-overlay {
 }
 
 .book-info {
-  padding: 0.75rem 0.85rem;
+  padding: 0.88rem 0.92rem;
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 
 .book-title {
-  font-size: 0.9rem;
+  font-size: 0.98rem;
   font-weight: 700;
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.22rem;
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1275,9 +1327,9 @@ body.dragging-file .drop-zone-overlay {
 }
 
 .book-author {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   color: var(--text-muted);
-  margin-bottom: 0.7rem;
+  margin-bottom: 0.85rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1289,11 +1341,11 @@ body.dragging-file .drop-zone-overlay {
 
 .book-progress-bar-small,
 .book-card-progress-bar {
-  height: 4px;
+  height: 4.5px;
   background: var(--border-color);
   border-radius: var(--radius-full);
   overflow: hidden;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.45rem;
 }
 
 .book-progress-bar-small .fill,
@@ -1315,7 +1367,7 @@ body.dragging-file .drop-zone-overlay {
 .book-meta-text {
   display: flex;
   justify-content: space-between;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   color: var(--text-subtle);
   font-weight: 600;
 }
@@ -1384,17 +1436,17 @@ body.dragging-file .drop-zone-overlay {
 .btn-back-library {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.8rem;
+  gap: 0.48rem;
+  padding: 0.4rem 0.88rem;
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border-color);
   background: var(--bg-surface-elevated);
   color: var(--text-main);
   cursor: pointer;
   transition: all var(--transition-fast);
-  min-height: 34px;
+  min-height: 36px;
 }
 
 .btn-back-library:hover {
@@ -1412,10 +1464,10 @@ body.dragging-file .drop-zone-overlay {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 0;
   border-radius: 50%;
   border: 1.5px solid var(--border-color);
@@ -3414,19 +3466,182 @@ body.ui-liquid-glass .stats-chart-tooltip {
 /* ==========================================================================
    Optimalizace pro iPad a tablety (768px - 1366px)
    ========================================================================== */
-@media (min-width: 768px) and (max-width: 1366px) {
+@media (min-width: 768px) and (max-width: 1366px) and (pointer: coarse) {
   :root {
-    --header-base-height: 60px;
+    --header-base-height: 64px;
     --header-height: calc(var(--header-base-height) + var(--safe-area-top));
   }
 
   .library-container {
-    padding: 1.5rem max(1rem, var(--safe-area-right)) calc(4rem + var(--safe-area-bottom)) max(1rem, var(--safe-area-left));
+    padding: calc(1.75rem + var(--safe-area-top)) max(1.15rem, var(--safe-area-right)) calc(4.5rem + var(--safe-area-bottom)) max(1.15rem, var(--safe-area-left));
+  }
+
+  .library-header {
+    padding: calc(0.85rem + var(--safe-area-top)) 0 0.85rem;
+  }
+
+  .brand-icon {
+    width: 48px;
+    height: 48px;
+    padding: 0.5rem;
+    border-radius: 13px;
+  }
+
+  .brand-icon svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .brand-title {
+    font-size: 2rem;
+  }
+
+  .app-version-badge {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.5rem;
+  }
+
+  .library-actions {
+    --lib-action-height: 44px;
+    gap: 0.65rem;
+  }
+
+  .library-actions svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .library-actions .account-avatar-badge {
+    width: 24px;
+    height: 24px;
+    font-size: 0.78rem;
+  }
+
+  .library-actions .account-avatar-badge svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .library-tools-group .library-tool-btn {
+    padding: 0 0.85rem;
+    font-size: 0.95rem;
+    gap: 0.45rem;
+  }
+
+  .library-actions #btn-upload {
+    padding: 0 1.25rem;
+    font-size: 0.95rem;
+    gap: 0.5rem;
+  }
+
+  .library-actions .btn-account-menu {
+    padding: 0 0.9rem 0 0.62rem;
+    font-size: 0.95rem;
+    gap: 0.45rem;
   }
 
   .book-grid {
-    grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+    gap: 1.15rem;
+  }
+
+  .book-card {
+    border-radius: var(--radius-lg);
+  }
+
+  .book-cloud-badge {
+    width: 26px;
+    height: 26px;
+    top: 0.5rem;
+    left: 0.5rem;
+  }
+
+  .book-cloud-badge svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .book-card-actions {
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .btn-delete-book {
+    width: 32px;
+    height: 32px;
+  }
+
+  .btn-delete-book svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .cover-icon svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .book-info {
+    padding: 1rem;
+  }
+
+  .book-title {
+    font-size: 1.05rem;
+  }
+
+  .book-author {
+    font-size: 0.85rem;
+    margin-bottom: 1rem;
+  }
+
+  .book-meta-text {
+    font-size: 0.75rem;
+  }
+
+  .btn {
+    min-height: 48px;
+    font-size: 1rem;
+    padding: 0.75rem 1.4rem;
+  }
+
+  .btn-icon {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-back-library,
+  .btn-bookmark-toggle,
+  .dock-action-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+
+  .btn-back-library svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .btn-bookmark-toggle svg,
+  .dock-action-btn svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .btn-reader-menu-fab {
+    width: 36px;
+    height: 34px;
+  }
+
+  .btn-reader-menu-fab svg,
+  #btn-toggle-ruler svg {
+    width: 18px;
+    height: 18px;
   }
 
   .drawer-panel {
@@ -3446,23 +3661,6 @@ body.ui-liquid-glass .stats-chart-tooltip {
   .metric-badge {
     font-size: 0.85rem;
     padding: 0.35rem 0.75rem;
-  }
-}
-
-@media (min-width: 768px) and (max-width: 1366px) and (pointer: coarse) {
-  .btn:not(.library-tool-btn):not(#btn-upload):not(.btn-account-menu) {
-    min-height: 44px;
-    font-size: 0.95rem;
-    padding: 0.65rem 1.25rem;
-  }
-
-  .btn-icon {
-    width: 42px;
-    height: 42px;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
 }
 
@@ -4099,8 +4297,8 @@ html.mode-vertical .footer-actions-group .ruler-split-pill.is-active .pill-actio
 }
 
 .btn-reader-menu-fab {
-  width: 34px;
-  height: 32px;
+  width: 35px;
+  height: 33px;
   border-radius: 8px;
   background: var(--bg-surface-elevated, var(--bg-secondary, #ffffff));
   backdrop-filter: none;
@@ -4327,8 +4525,8 @@ html.mode-vertical .footer-actions-group .ruler-split-pill.is-active .pill-actio
 }
 
 .dock-action-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: var(--bg-surface-elevated, var(--bg-secondary, #ffffff));
   backdrop-filter: none;
@@ -4349,8 +4547,8 @@ html.mode-vertical .footer-actions-group .ruler-split-pill.is-active .pill-actio
 .dock-action-btn svg {
   display: block;
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   pointer-events: none;
   stroke: var(--text-color, var(--text-main, currentColor));
 }
@@ -5094,10 +5292,10 @@ body.is-pdf-mode .btn-bookmark-toggle {
 
 body.is-pdf-mode .btn-back-library {
   padding: 0 !important;
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
-  min-height: 34px !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
 }
 
 body.is-pdf-mode .btn-back-library:hover,
@@ -5468,10 +5666,10 @@ html.mode-vertical #btn-toggle-bookmark,
 [data-reading-mode="vertical"] #btn-back-library,
 [data-reading-mode="vertical"] .btn-bookmark-toggle,
 [data-reading-mode="vertical"] #btn-toggle-bookmark {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
-  min-height: 34px !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
   padding: 0 !important;
   border-radius: 50% !important;
   cursor: pointer !important;
@@ -5882,8 +6080,13 @@ html.mode-vertical.reader-chrome-hidden .footer-actions-group,
   }
 
   .action-cluster-top-actions .dock-action-btn {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .action-cluster-top-actions .dock-action-btn svg {
+    width: 19px;
+    height: 19px;
   }
 }
 
@@ -7803,21 +8006,21 @@ body.ui-liquid-glass .btn-close-drawer svg {
 }
 
 .btn-account-menu {
-  gap: 0.38rem;
-  height: var(--lib-action-height, 36px);
-  padding: 0 0.75rem 0 0.42rem;
+  gap: 0.42rem;
+  height: var(--lib-action-height, 40px);
+  padding: 0 0.82rem 0 0.5rem;
 }
 
 .account-avatar-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 9999px;
   background: var(--color-primary-light);
   color: var(--color-primary);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;
   flex-shrink: 0;
