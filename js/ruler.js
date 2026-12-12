@@ -363,6 +363,37 @@ export class ReadingRuler {
   }
 
   /**
+   * Vymaže dočasné geometrické a DOM cache pravítka při opuštění knihy nebo deaktivaci.
+   */
+  resetLayoutCaches() {
+    this.cachedLines = [];
+    this.cachedWords = [];
+    if (this._lineWordsCache) this._lineWordsCache.clear();
+    if (this._canonicalColTopOffsets) this._canonicalColTopOffsets.clear();
+    if (this.glyphHeightByFontSize) this.glyphHeightByFontSize.clear();
+    if (this.pitchByFontSize) this.pitchByFontSize.clear();
+    if (this.lineHeightByFontSize) this.lineHeightByFontSize.clear();
+    this._lastComputedLineGeom = null;
+    this._cachedContentTransform = undefined;
+    this._cachedStageWidth = undefined;
+    this._cachedStageLeft = undefined;
+    this._cachedStageRect = null;
+    this._cachedViewportRect = null;
+    this._cachedCanvasRect = null;
+    this._cachedSpreadInfo = null;
+    this._cachedIsSpread = false;
+    this._cachedScrollTop = null;
+    this._cachedViewportHeight = null;
+    this._lastAppliedWordWidth = null;
+    this._lastWordSolidRatio = null;
+    this._lastEmptyDetectTime = 0;
+    this._lastEmptyWordsDetectTime = 0;
+    this._lastActiveLineIndex = -1;
+    this._lastActiveColumn = null;
+    this._isEnsuringFreshLines = false;
+  }
+
+  /**
    * Resetuje paměť pravítka pro zadanou knihu výhradně při explicitním resetu statistik.
    */
   resetBookTracking(bookId = null) {
@@ -793,9 +824,8 @@ export class ReadingRuler {
         this.followMode = this._savedNonImageOnlyState.followMode;
         this._savedNonImageOnlyState = null;
       } else {
-        this.snapToLines = true;
-        this.pdfAutoHeight = true;
-        this.wordTracking = false;
+        if (this.snapToLines === undefined) this.snapToLines = true;
+        if (this.pdfAutoHeight === undefined) this.pdfAutoHeight = true;
       }
       if (this.isPdfMode) {
         if (!this.pdfAutoHeight) {
@@ -1138,7 +1168,7 @@ export class ReadingRuler {
     this.rulerEl.id = "reading-ruler";
     this.rulerEl.setAttribute("aria-hidden", "true");
     this.rulerEl.style.willChange = "transform";
-    this.rulerEl.style.contain = this.mode === "bottom-cover" ? "none" : "paint";
+    this.rulerEl.style.contain = this._shouldDisablePaintContain() ? "none" : "paint";
 
     this.wordWaveEl = document.createElement("div");
     this.wordWaveEl.className = "ruler-word-wave";
@@ -1150,7 +1180,7 @@ export class ReadingRuler {
     this.secondaryRulerEl.className = `reading-ruler reading-ruler-secondary mode-${this.mode} color-${this.color} is-hidden`;
     this.secondaryRulerEl.setAttribute("aria-hidden", "true");
     this.secondaryRulerEl.style.willChange = "transform";
-    this.secondaryRulerEl.style.contain = this.mode === "bottom-cover" ? "none" : "paint";
+    this.secondaryRulerEl.style.contain = this._shouldDisablePaintContain() ? "none" : "paint";
 
     this.secondaryWordWaveEl = document.createElement("div");
     this.secondaryWordWaveEl.className = "ruler-word-wave";
@@ -1262,7 +1292,18 @@ export class ReadingRuler {
     }
   }
 
-  _applySideMaskRect(el, baseClass, themeBg, dimOpacity, left, top, width, height, fadeSpanPx = 0) {
+  _shouldDisablePaintContain(activeStyle = this.style || this.mode || "highlight") {
+    return activeStyle === "bottom-cover" || (activeStyle === "highlight" && !!this.wordTracking);
+  }
+
+  _setWordSolidRatio(el, ratioPct) {
+    if (!el || !Number.isFinite(ratioPct)) return;
+    const clampedPct = Math.max(0, Math.min(100, ratioPct));
+    el.style.setProperty("--word-solid-ratio", `${clampedPct.toFixed(1)}%`);
+    el.style.setProperty("--word-solid-factor", (clampedPct / 100).toFixed(4));
+  }
+
+  _applySideMaskRect(el, baseClass, themeBg, dimOpacity, left, top, width, height, fadeSpanPx = 0, fadeEndPx = 0) {
     if (!el) return;
     if (width > 0 && height > 0) {
       el.className = `ruler-mask ${baseClass} is-visible`;
@@ -1275,6 +1316,13 @@ export class ReadingRuler {
       if (fadeSpanPx > 1) {
         const midFadePx = Math.round(fadeSpanPx * 0.5);
         const maskGrad = `linear-gradient(to right, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.5) ${midFadePx}px, rgba(0, 0, 0, 1) ${fadeSpanPx}px)`;
+        el.style.setProperty("-webkit-mask-image", maskGrad, "important");
+        el.style.setProperty("mask-image", maskGrad, "important");
+      } else if (fadeEndPx > 1) {
+        const effFade = Math.min(width, fadeEndPx);
+        const fadeStart = Math.max(0, width - effFade);
+        const fadeMid = Math.max(fadeStart, width - Math.round(effFade * 0.5));
+        const maskGrad = `linear-gradient(to right, rgba(0, 0, 0, 1) 0px, rgba(0, 0, 0, 1) ${fadeStart}px, rgba(0, 0, 0, 0.5) ${fadeMid}px, rgba(0, 0, 0, 0) ${width}px)`;
         el.style.setProperty("-webkit-mask-image", maskGrad, "important");
         el.style.setProperty("mask-image", maskGrad, "important");
       } else {
@@ -3544,7 +3592,7 @@ export class ReadingRuler {
       const currentRatio = firstWordRatio * 100;
       if (this._lastWordSolidRatio == null || Math.abs(currentRatio - this._lastWordSolidRatio) >= 1) {
         this._lastWordSolidRatio = currentRatio;
-        this.rulerEl.style.setProperty("--word-solid-ratio", `${currentRatio.toFixed(1)}%`);
+        this._setWordSolidRatio(this.rulerEl, currentRatio);
       }
     }
 
@@ -4973,7 +5021,7 @@ export class ReadingRuler {
       }
 
       if (this._trackingSuspendedByOverlay) {
-        if (e.pointerType === "mouse" && this.isPointerInStage(e.clientX, e.clientY)) {
+        if ((e.pointerType === "mouse" || e.pointerType === "pen") && this.isPointerInStage(e.clientX, e.clientY)) {
           this._trackingSuspendedByOverlay = false;
         } else {
           return;
@@ -9569,59 +9617,53 @@ export class ReadingRuler {
           let textMinX = activeLine && activeLine.left != null ? Math.round(activeLine.left - padX) : 0;
           let textMaxX = activeLine && activeLine.right != null ? Math.round(activeLine.right + padX) : window.innerWidth;
           if (lineWords.length > 0) {
-            textMinX = Math.round(lineWords[0].left - padX);
-            textMaxX = Math.round(lineWords[lineWords.length - 1].right + padX);
+            let minL = lineWords[0].left;
+            let maxR = lineWords[lineWords.length - 1].right;
+            for (let i = 0; i < lineWords.length; i++) {
+              if (lineWords[i].left < minL) minL = lineWords[i].left;
+              if (lineWords[i].right > maxR) maxR = lineWords[i].right;
+            }
+            textMinX = Math.round(minL - padX);
+            textMaxX = Math.round(maxR + padX);
           }
 
-          const computeWordPreview = (wIdx) => {
-            if (wIdx < 0 || wIdx >= lineWords.length) return 0;
-            const w = lineWords[wIdx];
-            const firstW = Math.round(w.width + padX * 2);
-            let nextWLast = null;
-            let prevCandLeft = w.left;
-            for (let offset = 1; offset <= 2; offset++) {
-              const nextIdx = wIdx + offset;
-              if (nextIdx >= lineWords.length) break;
-              const nw = lineWords[nextIdx];
-              if (nw.left <= prevCandLeft) break;
-              prevCandLeft = nw.left;
-              nextWLast = nw;
-            }
-            if (!nextWLast) return 0;
-            let trueLineRight = textMaxX;
-            for (let i = wIdx; i < lineWords.length; i++) {
-              trueLineRight = Math.max(trueLineRight, Math.round(lineWords[i].right + padX));
-            }
-            const rawTargetRight = Math.round(nextWLast.right + padX);
-            const clampedTargetRight = Math.min(rawTargetRight, trueLineRight);
-            const stableLeft = Math.round(w.left - padX);
-            return Math.max(0, clampedTargetRight - stableLeft - firstW);
-          };
-
           let continuousLeft = 0;
-          let continuousWidth = this.activeWordWidth;
-          let previewW = 0;
+          let continuousWidth = Number.isFinite(this.activeWordWidth) && this.activeWordWidth > 0 ? this.activeWordWidth : 60;
+          let rawPreviewW = 0;
 
           if (lineWords.length > 0) {
-            if (curX <= lineWords[0].centerX) {
+            const lastIdx = lineWords.length - 1;
+            if (curX <= lineWords[0].centerX || lineWords.length === 1) {
               const firstItem = lineWords[0];
-              continuousLeft = Math.round(firstItem.left - padX + (curX - firstItem.centerX));
-              continuousWidth = Math.round(firstItem.width + padX * 2);
-              previewW = computeWordPreview(0);
+              continuousLeft = firstItem.left - padX + (curX - firstItem.centerX);
+              continuousWidth = Math.max(4, firstItem.width + padX * 2);
+              rawPreviewW = this._computeTrackpadWordPreview(lineWords, 0, textMaxX, padX);
               this.activeWordIndex = 0;
-            } else if (curX >= lineWords[lineWords.length - 1].centerX) {
-              const lastIdx = lineWords.length - 1;
+            } else if (curX >= lineWords[lastIdx].centerX) {
               const lastItem = lineWords[lastIdx];
-              continuousLeft = Math.round(lastItem.left - padX + (curX - lastItem.centerX));
-              continuousWidth = Math.round(lastItem.width + padX * 2);
-              previewW = computeWordPreview(lastIdx);
+              continuousLeft = lastItem.left - padX + (curX - lastItem.centerX);
+              continuousWidth = Math.max(4, lastItem.width + padX * 2);
+              rawPreviewW = this._computeTrackpadWordPreview(lineWords, lastIdx, textMaxX, padX);
               this.activeWordIndex = lastIdx;
             } else {
               let segIdx = 0;
+              let matched = false;
               for (let k = 0; k < lineWords.length - 1; k++) {
-                if (curX >= lineWords[k].centerX && curX <= lineWords[k + 1].centerX) {
+                const cA = lineWords[k].centerX;
+                const cB = lineWords[k + 1].centerX;
+                const lo = Math.min(cA, cB);
+                const hi = Math.max(cA, cB);
+                if (curX >= lo && curX <= hi) {
                   segIdx = k;
+                  matched = true;
                   break;
+                }
+              }
+              if (!matched) {
+                for (let k = 0; k < lineWords.length - 1; k++) {
+                  if (curX >= lineWords[k].centerX) {
+                    segIdx = k;
+                  }
                 }
               }
               const itemA = lineWords[segIdx];
@@ -9632,45 +9674,52 @@ export class ReadingRuler {
 
               const leftA = itemA.left - padX;
               const leftB = itemB.left - padX;
-              continuousLeft = Math.round(leftA + clampedT * (leftB - leftA));
+              continuousLeft = leftA + clampedT * (leftB - leftA);
 
-              const widthA = itemA.width + padX * 2;
-              const widthB = itemB.width + padX * 2;
-              continuousWidth = Math.round(widthA + clampedT * (widthB - widthA));
+              const widthA = Math.max(4, itemA.width + padX * 2);
+              const widthB = Math.max(4, itemB.width + padX * 2);
+              continuousWidth = widthA + clampedT * (widthB - widthA);
 
-              const prevA = computeWordPreview(segIdx);
-              const prevB = computeWordPreview(segIdx + 1);
-              previewW = Math.round(prevA + clampedT * (prevB - prevA));
+              const prevA = this._computeTrackpadWordPreview(lineWords, segIdx, textMaxX, padX);
+              const prevB = this._computeTrackpadWordPreview(lineWords, segIdx + 1, textMaxX, padX);
+              rawPreviewW = prevA + clampedT * (prevB - prevA);
 
-              this.activeWordIndex = (clampedT < 0.5) ? segIdx : segIdx + 1;
+              this.activeWordIndex = (clampedT < 0.5) ? segIdx : (segIdx + 1);
             }
             this._checkWordProgress(this.activeWordIndex, isMovingLeft);
           } else {
-            continuousLeft = Math.round(curX - this.activeWordWidth / 2);
-            continuousWidth = this.activeWordWidth;
+            continuousLeft = curX - continuousWidth / 2;
           }
 
-          this.activeWordWidth = continuousWidth;
-          this.totalWidth = continuousWidth + previewW;
-          this.wordWidth = this.totalWidth;
-          this.previewWidth = previewW;
+          // Clamp left edge ONLY against active word width so variable preview blur
+          // never blocks or stalls forward cursor movement before the end of the line.
+          const maxLeft = Math.max(textMinX, textMaxX - continuousWidth);
+          const clampedLeft = Math.max(textMinX, Math.min(maxLeft, continuousLeft));
+          const remainingRightSpace = Math.max(0, textMaxX - (clampedLeft + continuousWidth));
+          const cappedPreviewW = Math.max(0, Math.min(rawPreviewW, remainingRightSpace));
 
-          const clampedMax = Math.max(textMinX, textMaxX - this.totalWidth);
-          this.wordLeft = Math.round(Math.max(textMinX, Math.min(clampedMax, continuousLeft)));
-          this.previewLeft = this.wordLeft + continuousWidth;
+          const roundedActiveW = Math.max(4, Math.round(continuousWidth));
+          const roundedPreviewW = Math.max(0, Math.round(cappedPreviewW));
+          const roundedTotalW = Math.max(4, roundedActiveW + roundedPreviewW);
 
-          const firstWordRatio = Math.min(1, Math.max(0.15, continuousWidth / this.totalWidth));
+          this.activeWordWidth = roundedActiveW;
+          this.previewWidth = roundedPreviewW;
+          this.totalWidth = roundedTotalW;
+          this.wordWidth = roundedTotalW;
+          this.wordLeft = Math.round(clampedLeft);
+          this.previewLeft = this.wordLeft + roundedActiveW;
+
+          const firstWordRatio = Math.min(1, Math.max(0.15, roundedActiveW / roundedTotalW));
           this.firstWordRatio = firstWordRatio;
-          const roundedWidth = Math.round(this.totalWidth);
           if (this.rulerEl) {
-            if (this._lastAppliedWordWidth == null || Math.abs(roundedWidth - this._lastAppliedWordWidth) >= 1) {
-              this._lastAppliedWordWidth = roundedWidth;
-              this.rulerEl.style.width = `${roundedWidth}px`;
+            if (this._lastAppliedWordWidth == null || Math.abs(roundedTotalW - this._lastAppliedWordWidth) >= 1) {
+              this._lastAppliedWordWidth = roundedTotalW;
+              this.rulerEl.style.width = `${roundedTotalW}px`;
             }
             const currentRatio = firstWordRatio * 100;
-            if (this._lastWordSolidRatio == null || Math.abs(currentRatio - this._lastWordSolidRatio) >= 1) {
+            if (this._lastWordSolidRatio == null || Math.abs(currentRatio - this._lastWordSolidRatio) >= 0.1) {
               this._lastWordSolidRatio = currentRatio;
-              this.rulerEl.style.setProperty('--word-solid-ratio', `${currentRatio.toFixed(1)}%`);
+              this._setWordSolidRatio(this.rulerEl, currentRatio);
             }
           }
         }
@@ -10076,7 +10125,7 @@ export class ReadingRuler {
     const firstWordRatio = Math.min(1, Math.max(0.15, (w0.width + padX * 2) / totalWidth));
     this.firstWordRatio = firstWordRatio;
     if (this.rulerEl) {
-      this.rulerEl.style.setProperty('--word-solid-ratio', `${(firstWordRatio * 100).toFixed(1)}%`);
+      this._setWordSolidRatio(this.rulerEl, firstWordRatio * 100);
     }
   }
 
@@ -12288,7 +12337,7 @@ export class ReadingRuler {
       this.rulerEl.style.maxWidth = "100%";
       this.rulerEl.style.height = `${activeWordWrap.fromLineH}px`;
       this.rulerEl.style.transform = `translate3d(${activeWordWrap.fromLeft}px, ${fromScreenTop}px, 0)`;
-      this.rulerEl.style.setProperty("--word-solid-ratio", `${activeWordWrap.fromSolidRatio.toFixed(1)}%`);
+      this._setWordSolidRatio(this.rulerEl, activeWordWrap.fromSolidRatio);
       this.rulerEl.classList.toggle("no-preview", !!activeWordWrap.fromNoPreview);
       this.rulerEl.style.backgroundColor = "";
       this.rulerEl.style.border = "none";
@@ -12311,7 +12360,7 @@ export class ReadingRuler {
         this.secondaryRulerEl.style.maxWidth = "100%";
         this.secondaryRulerEl.style.height = `${activeWordWrap.toLineH}px`;
         this.secondaryRulerEl.style.transform = `translate3d(${activeWordWrap.toLeft}px, ${toScreenTop}px, 0)`;
-        this.secondaryRulerEl.style.setProperty("--word-solid-ratio", `${activeWordWrap.toSolidRatio.toFixed(1)}%`);
+        this._setWordSolidRatio(this.secondaryRulerEl, activeWordWrap.toSolidRatio);
         this.secondaryRulerEl.classList.toggle("no-preview", !!activeWordWrap.toNoPreview);
         this.secondaryRulerEl.style.backgroundColor = "";
         this.secondaryRulerEl.style.border = "none";
@@ -12626,7 +12675,7 @@ export class ReadingRuler {
 
           // 1. Horní levá maska (před zalomeným slovem/řádkem nahoře)
           const uLeftW = Math.max(0, Math.min(sideBoundsRight, Math.round(upperLeft)) - sideBoundsLeft);
-          this._applySideMaskRect(this.maskLeftEl, "ruler-mask-left", themeBg, dimOpacity, sideBoundsLeft, upperTop, uLeftW, upperH, 0);
+          this._applySideMaskRect(this.maskLeftEl, "ruler-mask-left", themeBg, dimOpacity, sideBoundsLeft, upperTop, uLeftW, upperH, 0, isHighlightWrap ? 16 : 0);
 
           // 2. Horní pravá maska (za koncem horního slova/řádku)
           let uRightStart = Math.round(upperLeft + upperWidth);
@@ -12650,7 +12699,7 @@ export class ReadingRuler {
           // 4. Dolní levá maska (před začátkem dolního slova/řádku)
           const lLeftW = Math.max(0, Math.min(sideBoundsRight, Math.round(lowerLeft)) - sideBoundsLeft);
           const lowerLeftEl = this._ensureWrapMask("maskWrapLowerLeftEl", "ruler-mask-left");
-          this._applySideMaskRect(lowerLeftEl, "ruler-mask-left", themeBg, dimOpacity, sideBoundsLeft, lowerTop, lLeftW, lowerH, 0);
+          this._applySideMaskRect(lowerLeftEl, "ruler-mask-left", themeBg, dimOpacity, sideBoundsLeft, lowerTop, lLeftW, lowerH, 0, isHighlightWrap ? 16 : 0);
 
           // 5. Dolní pravá maska (za dolním slovem/řádkem včetně přechodu zeslabení)
           let lRightStart = Math.round(lowerLeft + lowerWidth);
@@ -12669,6 +12718,7 @@ export class ReadingRuler {
           const leftBandRightEdge = Math.round(focusSlitLeft);
           let rightBandLeftEdge = Math.round(focusSlitRight);
           let rightFadeSpanPx = 0;
+          const leftFadeSpanPx = (activeStyle === "highlight" && this.wordTracking && !isCurrentMedia) ? 16 : 0;
 
           if (activeStyle === "highlight" && this.wordTracking && !isCurrentMedia && !this.rulerEl?.classList.contains("no-preview")) {
             const solidRatioPct = parseFloat(this.rulerEl?.style.getPropertyValue("--word-solid-ratio"));
@@ -12682,7 +12732,7 @@ export class ReadingRuler {
 
           const leftBandLeft = sideBoundsLeft;
           const leftBandWidth = Math.max(0, Math.min(sideBoundsRight, leftBandRightEdge) - leftBandLeft);
-          this._applySideMaskRect(this.maskLeftEl, "ruler-mask-left", themeBg, dimOpacity, leftBandLeft, focusScreenTop, leftBandWidth, focusLineH, 0);
+          this._applySideMaskRect(this.maskLeftEl, "ruler-mask-left", themeBg, dimOpacity, leftBandLeft, focusScreenTop, leftBandWidth, focusLineH, 0, leftFadeSpanPx);
 
           const rightBandLeft = Math.max(sideBoundsLeft, rightBandLeftEdge);
           const rightBandWidth = Math.max(0, sideBoundsRight - rightBandLeft);
@@ -12865,7 +12915,7 @@ export class ReadingRuler {
     if (!this.rulerEl) return;
 
     this.rulerEl.style.willChange = "transform";
-    this.rulerEl.style.contain = this.mode === "bottom-cover" ? "none" : "paint";
+    this.rulerEl.style.contain = this._shouldDisablePaintContain() ? "none" : "paint";
 
     if (this.maskTopEl) {
       this.maskTopEl.style.willChange = "transform";
@@ -12934,7 +12984,7 @@ export class ReadingRuler {
 
     if (this.secondaryRulerEl) {
       this.secondaryRulerEl.style.willChange = "transform";
-      this.secondaryRulerEl.style.contain = this.mode === "bottom-cover" ? "none" : "paint";
+      this.secondaryRulerEl.style.contain = this._shouldDisablePaintContain() ? "none" : "paint";
       this.secondaryRulerEl.classList.add("reading-ruler", "reading-ruler-secondary");
       this.secondaryRulerEl.classList.toggle("mode-off", activeStyle === "off");
       this.secondaryRulerEl.classList.toggle("mode-highlight", activeStyle === "highlight");
@@ -13017,7 +13067,7 @@ export class ReadingRuler {
     } else {
       this.rulerEl.style.backgroundColor = "";
       this.rulerEl.style.color = "";
-      this.rulerEl.style.contain = "paint";
+      this.rulerEl.style.contain = this._shouldDisablePaintContain(activeStyle) ? "none" : "paint";
       this.rulerEl.style.opacity = "1";
       this.rulerEl.style.visibility = "visible";
     }
@@ -13128,11 +13178,18 @@ export class ReadingRuler {
       }
     }
     this.enabled = !!val;
+    this._trackingSuspendedByOverlay = false;
     if (typeof this.onStateChange === "function") {
       this.onStateChange(this.enabled, this.rulerMode);
     }
     if (!this.enabled) {
       this.finalizeCurrentPageProgress();
+      this.clearPageTransitionTimersAndRAFs();
+      this.forceReleaseNavigationLocks();
+      if (this._holdTriggeredResetTimer) {
+        clearTimeout(this._holdTriggeredResetTimer);
+        this._holdTriggeredResetTimer = null;
+      }
       this.setCursorHidden(false);
       this.cancelHold();
       this.stationaryScreenY = null;
@@ -13155,13 +13212,20 @@ export class ReadingRuler {
         this._programmaticScrollTimer = null;
       }
       this._isProgrammaticScroll = false;
+      this.isDragging = false;
       this.isDraggingRuler = false;
+      this.isTouchActive = false;
+      this.isHoldTriggered = false;
       this.isPenTouching = false;
       this.activePointerId = null;
       this.activePointerType = null;
       this.dragCooldownEndTime = 0;
       this.lastValidPointerX = null;
       this.lastValidPointerY = null;
+      this.pendingPointerX = null;
+      this.pendingPointerY = null;
+      this.pendingPointerType = null;
+      this.rafPointerPending = false;
       this.lastPenTime = 0;
       this._clearTrackpadWordWrap();
       if (this.rulerEl) {
@@ -13223,13 +13287,14 @@ export class ReadingRuler {
       }
       console.log(`[Ruler] Activated, found lines: ${this.cachedLines.length}, current position: Top ${Math.round(this.currentY)} px, Height ${Math.round(this.height)} px`);
     } else {
-      this._resetTrackpadState({ keepColumn: true });
+      this._resetTrackpadState({ keepColumn: false });
+      this.resetLayoutCaches();
     }
   }
 
   refreshVisualState() {
     if (!this.rulerEl) return;
-    this.rulerEl.style.contain = this.mode === "bottom-cover" ? "none" : "paint";
+    this.rulerEl.style.contain = this._shouldDisablePaintContain() ? "none" : "paint";
     if (!this.enabled) {
       this.updateStyles();
       this.applyPosition();

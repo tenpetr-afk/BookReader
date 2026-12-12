@@ -4466,10 +4466,10 @@ export class LuminaApp {
         this.settings.ruler.followMode = this._savedRulerSettings.followMode;
         this.settings.ruler.wordTracking = this._savedRulerSettings.wordTracking;
         this._savedRulerSettings = null;
-      } else {
-        if (this.settings.ruler.snapToLines === false) this.settings.ruler.snapToLines = true;
-        if (this.settings.ruler.pdfAutoHeight === false) this.settings.ruler.pdfAutoHeight = true;
-        this.settings.ruler.wordTracking = false;
+      } else if (this.settings?.ruler) {
+        if (this.settings.ruler.snapToLines === undefined) this.settings.ruler.snapToLines = true;
+        if (this.settings.ruler.pdfAutoHeight === undefined) this.settings.ruler.pdfAutoHeight = true;
+        this.settings.ruler.wordTracking = !!this.settings.ruler.wordTracking;
       }
       if (!["mouse", "keyboard", "trackpad"].includes(this.settings.ruler.followMode)) {
         this.settings.ruler.followMode = "mouse";
@@ -5672,14 +5672,7 @@ export class LuminaApp {
             await this.pdfLoader.goToPage(targetPage);
           }
 
-          if (this.ruler && this.ruler.enabled) {
-            this.ruler.forceReleaseNavigationLocks();
-            this.ruler.refreshLines();
-            this.ruler.resetPositionForPage(1, false);
-            this.ruler.updateStyles();
-            this.ruler.applyPosition();
-            this.releaseNavigationLocks();
-          }
+          this.syncRulerAfterBookLoad({ isPdf: true });
 
           await this.renderPdfToc();
           this.updatePageUI();
@@ -5804,10 +5797,7 @@ export class LuminaApp {
 
       try {
         await this.loadCurrentChapter(targetPage);
-        if (this.ruler && this.ruler.enabled) {
-          this.ruler.forceReleaseNavigationLocks();
-          this.ruler.updateStyles();
-        }
+        this.syncRulerAfterBookLoad({ isPdf: false });
         this._currentEpubAnchor = book.readingAnchor || this.captureCurrentEpubAnchor();
       } finally {
         this._isOpeningBook = false;
@@ -8872,6 +8862,28 @@ export class LuminaApp {
     this.saveProgress(true);
     localStorage.setItem("lumina_active_view", "library");
     tracker.stopSession();
+    if (this._saveProgressTimer) {
+      clearTimeout(this._saveProgressTimer);
+      this._saveProgressTimer = null;
+    }
+    if (this._paginationMeasureTimer) {
+      clearTimeout(this._paginationMeasureTimer);
+      this._paginationMeasureTimer = null;
+    }
+    this._paginationMeasureEpoch = (this._paginationMeasureEpoch || 0) + 1;
+    if (this._rulerPageChangeRafId) {
+      cancelAnimationFrame(this._rulerPageChangeRafId);
+      this._rulerPageChangeRafId = null;
+    }
+    if (this._rulerPageChangeTimer) {
+      clearTimeout(this._rulerPageChangeTimer);
+      this._rulerPageChangeTimer = null;
+    }
+    if (this.dom.readerContent && this._rulerTransitionEndHandler) {
+      this.dom.readerContent.removeEventListener("transitionend", this._rulerTransitionEndHandler);
+      this._rulerTransitionEndHandler = null;
+    }
+    this.releaseNavigationLocks();
     if (this.ruler) {
       this.ruler.resetSessionTracking();
     }
@@ -8883,7 +8895,6 @@ export class LuminaApp {
     document.body.classList.remove("in-reader-view");
     document.body.classList.remove("reader-chrome-hidden");
     document.body.classList.remove("is-pdf-mode");
-    if (this.dom.readerContent) this.dom.readerContent.classList.remove("is-pdf-mode");
     this.dom.viewReader.classList.add("is-hidden");
     this.dom.viewLibrary.classList.remove("is-hidden");
     if (this.ruler) {
@@ -8892,11 +8903,32 @@ export class LuminaApp {
     }
     this.setImageOnlyPdf(false);
     this.setPdfRulerUIVisibility(false);
+    if (this.dom.readerContent) {
+      this.dom.readerContent.classList.remove("is-pdf-mode", "is-turning-page", "is-chapter-loading", "bionic-active");
+      this.dom.readerContent.innerHTML = "";
+      this.dom.readerContent.style.transform = "";
+      this.dom.readerContent.style.transition = "";
+      this.dom.readerContent.style.opacity = "";
+    }
+    if (this.dom.pagedStage) {
+      this.dom.pagedStage.classList.remove("is-turning-page", "is-chapter-loading");
+      this.dom.pagedStage.style.transition = "";
+      this.dom.pagedStage.style.opacity = "";
+    }
+    if (this.currentParser) {
+      try {
+        this.currentParser.destroy();
+      } catch (e) {}
+      this.currentParser = null;
+    }
     if (this.pdfLoader) {
       this.pdfLoader.destroy();
       this.pdfLoader = null;
     }
     this.isPdfMode = false;
+    this._currentEpubAnchor = null;
+    this._pendingReflowAnchor = null;
+    this.currentBook = null;
     if (this._libraryNeedsRefresh) {
       await this.renderLibrary();
       this._libraryNeedsRefresh = false;
@@ -8905,6 +8937,47 @@ export class LuminaApp {
       await this.refreshStatsUI();
       this._statsNeedRefresh = false;
     }
+  }
+
+  syncRulerAfterBookLoad({ isPdf = false } = {}) {
+    if (!this.ruler) return;
+    const showRuler = this.settings.showRulerButton !== false;
+    const style = this.settings.ruler?.style || this.settings.ruler?.mode || "highlight";
+    const focus = this.settings.ruler?.focusMode || "off";
+    const isBothOff = (!style || style === "off") && (!focus || focus === "off");
+    const shouldEnable = showRuler && !!this.settings.ruler?.enabled && !isBothOff;
+
+    if (shouldEnable) {
+      this.releaseNavigationLocks();
+      if (!this.ruler.enabled) {
+        this.ruler.setEnabled(true);
+      } else {
+        this.ruler.refreshLines();
+        if (this.ruler.wordTracking) {
+          this.ruler.refreshWords();
+        }
+      }
+      if (!this.isVerticalReadingMode()) {
+        if (isPdf) {
+          this.ruler.resetPositionForPage(1, false);
+        } else {
+          const lineIdx = this.ruler.activeLineIndex >= 0 ? this.ruler.activeLineIndex : 0;
+          const geom = this.ruler.computeLineGeometry(lineIdx);
+          if (geom) {
+            this.ruler.height = geom.height;
+            this.ruler.targetY = geom.targetY;
+            this.ruler.currentY = geom.targetY;
+          }
+        }
+      } else if (this.ruler.followMode === "keyboard" && this.ruler.stationaryScreenY === null) {
+        this.ruler.initDefaultStationaryAnchor();
+      }
+      this.ruler.updateStyles();
+      this.ruler.applyPosition();
+    } else if (this.ruler.enabled) {
+      this.ruler.setEnabled(false);
+    }
+    this.updateRulerToggleButtonUI();
   }
 
   showReaderView() {
