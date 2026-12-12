@@ -6,6 +6,7 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>LuminaReader - Čtečka knih EPUB se statistikami a pravítkem</title>
@@ -23,17 +24,17 @@
     }
   </script>
 
-  <!-- Supabase JS Client -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Supabase JS Client (lokální self-hosted UMD build) -->
+  <script src="./vendor/supabase.min.js?v=2.9.15"></script>
 
   <!-- Webová písma Google Fonts (Lora, Atkinson Hyperlegible, Merriweather, Inter, Literata) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Lora:ital,wght@0,400..700;1,400..700&family=Merriweather:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
 
-  <!-- OpenDyslexic Web Font -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.1.0/index.css" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.1.0/700.css" />
+  <!-- OpenDyslexic Web Font (lokální self-hosted fonty) -->
+  <link rel="stylesheet" href="./vendor/opendyslexic/index.css?v=2.9.15" />
+  <link rel="stylesheet" href="./vendor/opendyslexic/700.css?v=2.9.15" />
 
   <!-- Předčasné nastavení motivu před prvním vykreslením (prevence bliknutí motivu) -->
   <script>
@@ -54,8 +55,8 @@
   </script>
 
   <!-- Styly aplikace -->
-  <link rel="stylesheet" href="./css/style.css?v=2.9.14" />
-  <link rel="stylesheet" href="./css/reader.css?v=2.9.14" />
+  <link rel="stylesheet" href="./css/style.css?v=2.9.15" />
+  <link rel="stylesheet" href="./css/reader.css?v=2.9.15" />
 </head>
 <body class="show-footer-bar">
 
@@ -1148,6 +1149,6 @@
   <div id="toast-notification" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Hlavní aplikační skript -->
-  <script type="module" src="./js/app.js?v=2.9.14"></script>
+  <script type="module" src="./js/app.js?v=2.9.15"></script>
 </body>
 </html>

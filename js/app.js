@@ -4,18 +4,18 @@
  * pravítko (ruler) a statistické dashboardy do jednoho celku.
  */
 
-import { storage, computeFileHash, isTouchCapableDevice, getBookProgressTimestamp } from "./storage.js?v=2.9.14";
+import { storage, computeFileHash, isTouchCapableDevice, getBookProgressTimestamp } from "./storage.js?v=2.9.15";
 import {
   EpubParser,
   buildChapterTextIndex,
   captureViewportAnchor,
   mapAnchorToPageIndex,
   mapAnchorToVerticalOffset
-} from "./epub-parser.js?v=2.9.14";
-import { PDFLoader } from "./pdf-loader.js?v=2.9.14";
-import { tracker, ReadingTracker } from "./tracker.js?v=2.9.14";
-import { ReadingRuler } from "./ruler.js?v=2.9.14";
-import { StatsCharts } from "./charts.js?v=2.9.14";
+} from "./epub-parser.js?v=2.9.15";
+import { PDFLoader } from "./pdf-loader.js?v=2.9.15";
+import { tracker, ReadingTracker } from "./tracker.js?v=2.9.15";
+import { ReadingRuler } from "./ruler.js?v=2.9.15";
+import { StatsCharts } from "./charts.js?v=2.9.15";
 import {
   initAuth,
   signInWithEmail,
@@ -30,12 +30,12 @@ import {
   ensureActiveUserIsolation,
   setAuthVisibilityState,
   translateAuthError
-} from "./auth.js?v=2.9.14";
-import { supabaseSync } from "./supabase-sync.js?v=2.9.14";
-import { supabase } from "./supabase-client.js?v=2.9.14";
-import * as TextParser from "./text-parser.js?v=2.9.14";
+} from "./auth.js?v=2.9.15";
+import { supabaseSync } from "./supabase-sync.js?v=2.9.15";
+import { supabase, isSupabaseReady, getSupabaseInitError } from "./supabase-client.js?v=2.9.15";
+import * as TextParser from "./text-parser.js?v=2.9.15";
 
-export const APP_VERSION = "v2.9.14";
+export const APP_VERSION = "v2.9.15";
 
 const HTML_BIONIC_REGEX = /(<(?:script|style|code|pre|svg)\b[^>]*>[\s\S]*?<\/(?:script|style|code|pre|svg)>|<b\b[^>]*class=["'][^"']*bionic-(?:fixation|bold)[^"']*["'][^>]*>[\s\S]*?<\/b>|<!--[\s\S]*?-->|<[^>]+>|&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)|([\p{L}\p{N}]+)/giu;
 const BIONIC_BLOCK_SELECTOR = "p, li, blockquote, h1, h2, h3, h4, h5, h6, dd, dt";
@@ -10744,6 +10744,16 @@ export class LuminaApp {
       return;
     }
 
+    if (!isSupabaseReady()) {
+      const initReason = getSupabaseInitError();
+      console.error("[LuminaApp] Přihlášení nelze provést – Supabase klient není inicializován.", initReason || "");
+      this.setAuthError(
+        this.dom.authLoginError,
+        translateAuthError({ code: "client_unavailable", message: initReason }, "login")
+      );
+      return;
+    }
+
     const submitBtn = this.dom.authLoginSubmit;
     const submitLabel = submitBtn?.querySelector("span");
     if (submitBtn) submitBtn.disabled = true;
@@ -10752,6 +10762,11 @@ export class LuminaApp {
     try {
       const { data, error } = await signInWithEmail(email, password);
       if (error || !data?.session?.user) {
+        console.error("[LuminaApp] Přihlášení selhalo:", {
+          status: error?.status ?? null,
+          code: error?.code ?? null,
+          message: error?.message ?? "Chybí uživatelská relace."
+        }, error);
         this.setAuthError(this.dom.authLoginError, translateAuthError(error, "login"));
         return;
       }
@@ -10771,6 +10786,11 @@ export class LuminaApp {
         this.triggerInitialCloudSync();
       }
     } catch (err) {
+      console.error("[LuminaApp] Neočekávaná chyba při přihlášení:", {
+        status: err?.status ?? null,
+        code: err?.code ?? null,
+        message: err?.message ?? String(err)
+      }, err);
       this.setAuthError(this.dom.authLoginError, translateAuthError(err, "login"));
     } finally {
       if (submitBtn) submitBtn.disabled = false;
@@ -10797,6 +10817,16 @@ export class LuminaApp {
       return;
     }
 
+    if (!isSupabaseReady()) {
+      const initReason = getSupabaseInitError();
+      console.error("[LuminaApp] Změnu hesla nelze provést – Supabase klient není inicializován.", initReason || "");
+      this.setAuthError(
+        this.dom.authPasswordError,
+        translateAuthError({ code: "client_unavailable", message: initReason }, "password")
+      );
+      return;
+    }
+
     const submitBtn = this.dom.authPasswordSubmit;
     const submitLabel = submitBtn?.querySelector("span");
     const wasOnboarding = this._isPasswordOnboarding;
@@ -10806,6 +10836,11 @@ export class LuminaApp {
     try {
       const { error } = await updatePassword(newPassword);
       if (error) {
+        console.error("[LuminaApp] Změna hesla selhala:", {
+          status: error?.status ?? null,
+          code: error?.code ?? null,
+          message: error?.message ?? String(error)
+        }, error);
         this.setAuthError(this.dom.authPasswordError, translateAuthError(error, "password"));
         return;
       }
@@ -10830,6 +10865,11 @@ export class LuminaApp {
         "success"
       );
     } catch (err) {
+      console.error("[LuminaApp] Neočekávaná chyba při změně hesla:", {
+        status: err?.status ?? null,
+        code: err?.code ?? null,
+        message: err?.message ?? String(err)
+      }, err);
       this.setAuthError(this.dom.authPasswordError, translateAuthError(err, "password"));
     } finally {
       if (submitBtn) submitBtn.disabled = false;

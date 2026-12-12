@@ -4,8 +4,8 @@
  * kapitol a převod interních obrázků a stylů na bezpečné Blob URL.
  */
 
-import { ZipArchive } from "./zip.js?v=2.9.14";
-import { extractTextFromNode, extractTextFromHtml, countWords } from "./text-parser.js?v=2.9.14";
+import { ZipArchive } from "./zip.js?v=2.9.15";
+import { extractTextFromNode, extractTextFromHtml, countWords } from "./text-parser.js?v=2.9.15";
 
 export class EpubParser {
   constructor(archive) {

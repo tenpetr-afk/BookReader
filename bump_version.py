@@ -11,6 +11,8 @@ import os
 FILES_TO_UPDATE = [
     "index.html",
     "js/app.js",
+    "js/auth.js",
+    "js/supabase-client.js",
     "js/supabase-sync.js",
     "js/tracker.js",
     "js/epub-parser.js",
@@ -39,15 +41,15 @@ def bump_version(new_version: str):
 
         # 1. HTML soubory
         if rel_path.endswith(".html"):
-            # Aktualizace CSS: href="./css/style.css?v=..." nebo href="css/style.css?v=..."
+            # Aktualizace CSS: href="./css/..." nebo href="./vendor/...css"
             content = re.sub(
-                r'href="(\.?/css/[^"?]+)(?:\?v=[^"]*)?"',
+                r'href="(\.?/(?:css|vendor)/[^"?]+\.css)(?:\?v=[^"]*)?"',
                 rf'href="\1?v={new_version}"',
                 content
             )
-            # Aktualizace JS scriptu: src="./js/app.js?v=..."
+            # Aktualizace JS scriptu: src="./js/app.js?v=..." nebo src="./vendor/...js"
             content = re.sub(
-                r'src="(\.?/js/app\.js)(?:\?v=[^"]*)?"',
+                r'src="(\.?/(?:js/app|vendor/[^"?]+)\.js)(?:\?v=[^"]*)?"',
                 rf'src="\1?v={new_version}"',
                 content
             )

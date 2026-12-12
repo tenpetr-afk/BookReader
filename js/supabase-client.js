@@ -18,30 +18,40 @@ export const SUPABASE_ANON_KEY = SUPABASE_CONFIG.anonKey || "";
 export const STORAGE_BUCKET = SUPABASE_CONFIG.storageBucket || "book-files";
 
 /**
- * Získání createClient funkce s bezpečným fallbackem:
- * 1. window.supabase.createClient (z globálního script tagu v index.html)
- * 2. Dynamický import z CDN s ošetřením výjimky (offline / síťový výpadek)
+ * Získání createClient funkce výhradně z lokálně načteného UMD balíčku (window.supabase.createClient).
  */
-let createClientFn = null;
-if (typeof window !== "undefined" && window.supabase && typeof window.supabase.createClient === "function") {
-  createClientFn = window.supabase.createClient;
+const GLOBAL_CLIENT_KEY = "__luminaSupabaseClient";
+const GLOBAL_INIT_ERROR_KEY = "__luminaSupabaseInitError";
+
+function getGlobalScope() {
+  if (typeof window !== "undefined") return window;
+  if (typeof globalThis !== "undefined") return globalThis;
+  return null;
 }
 
-if (!createClientFn && typeof window !== "undefined") {
-  try {
-    const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    if (mod && typeof mod.createClient === "function") {
-      createClientFn = mod.createClient;
-    }
-  } catch (err) {
-    console.warn("[SupabaseClient] Supabase knihovnu se nepodařilo načíst ze sítě (offline režim):", err);
+function resolveCreateClientFn() {
+  const scope = getGlobalScope();
+  if (scope && scope.supabase && typeof scope.supabase.createClient === "function") {
+    return scope.supabase.createClient;
   }
+  return null;
 }
 
 /**
- * Inicializace klienta Supabase s kontrolou platnosti přihlašovacích údajů a ošetřením chyb
+ * Inicializace sdílené singleton instance klienta Supabase s kontrolou platnosti přihlašovacích údajů.
  */
 function initSupabaseClient() {
+  const scope = getGlobalScope();
+  if (scope && scope[GLOBAL_CLIENT_KEY]) {
+    return scope[GLOBAL_CLIENT_KEY];
+  }
+
+  const setInitError = (msg) => {
+    if (scope) {
+      scope[GLOBAL_INIT_ERROR_KEY] = msg;
+    }
+  };
+
   const hasCredentials = Boolean(
     SUPABASE_URL &&
     typeof SUPABASE_URL === "string" &&
@@ -52,30 +62,59 @@ function initSupabaseClient() {
   );
 
   if (!hasCredentials) {
-    console.warn("[SupabaseClient] Supabase credentials (URL / anonKey) nebyly zadány. Aplikace funguje v plně lokálním režimu.");
+    const msg = "Supabase credentials (URL / anonKey) nebyly zadány. Aplikace funguje v plně lokálním režimu.";
+    setInitError(msg);
+    console.warn(`[SupabaseClient] ${msg}`);
     return null;
   }
 
+  const createClientFn = resolveCreateClientFn();
   if (!createClientFn) {
-    console.warn("[SupabaseClient] Funkce createClient není k dispozici (offline režim). Aplikace funguje v plně lokálním režimu.");
+    const msg = "Knihovna Supabase (window.supabase.createClient) není k dispozici. Zkontrolujte načtení lokálního skriptu vendor/supabase.min.js.";
+    setInitError(msg);
+    console.warn(`[SupabaseClient] ${msg}`);
     return null;
   }
 
   try {
-    return createClientFn(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    const client = createClientFn(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true
       }
     });
+    if (scope) {
+      scope[GLOBAL_CLIENT_KEY] = client;
+      scope[GLOBAL_INIT_ERROR_KEY] = null;
+    }
+    return client;
   } catch (err) {
+    const msg = err?.message || String(err);
+    setInitError(msg);
     console.warn("[SupabaseClient] Výjimka při vytváření instance Supabase klienta:", err);
     return null;
   }
 }
 
 export const supabase = initSupabaseClient();
+
+/**
+ * Vrátí true, pokud je sdílený Supabase klient úspěšně inicializován a připraven k použití.
+ * @returns {boolean}
+ */
+export function isSupabaseReady() {
+  return Boolean(supabase && supabase.auth);
+}
+
+/**
+ * Vrátí textový důvod případného selhání inicializace Supabase klienta (nebo null).
+ * @returns {string|null}
+ */
+export function getSupabaseInitError() {
+  const scope = getGlobalScope();
+  return (scope && scope[GLOBAL_INIT_ERROR_KEY]) || null;
+}
 
 /**
  * Rychlá kontrola stavu připojení k Supabase

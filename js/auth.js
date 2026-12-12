@@ -4,8 +4,8 @@
  * obnovu/změnu hesla (type=recovery / PASSWORD_RECOVERY), odhlášení a čtení kvóty úložiště.
  */
 
-import { supabase } from "./supabase-client.js?v=2.9.11";
-import { storage } from "./storage.js?v=2.9.11";
+import { supabase, isSupabaseReady, getSupabaseInitError } from "./supabase-client.js?v=2.9.15";
+import { storage } from "./storage.js?v=2.9.15";
 
 export const ACTIVE_USER_ID_KEY = "lumina_active_user_id";
 
@@ -216,7 +216,7 @@ export async function ensureActiveUserIsolation(sessionOrUserId) {
     if (switched) {
       console.info("[Auth] Zjištěna změna uživatelského účtu – čistím lokální data předchozího uživatele.");
       try {
-        const { supabaseSync } = await import("./supabase-sync.js?v=2.9.11");
+        const { supabaseSync } = await import("./supabase-sync.js?v=2.9.15");
         if (supabaseSync && typeof supabaseSync.cancelPendingSync === "function") {
           supabaseSync.cancelPendingSync();
         }
@@ -275,7 +275,7 @@ export async function initAuth(options = {}) {
   }
 
   initPromise = (async () => {
-    if (!supabase) {
+    if (!isSupabaseReady() || !supabase) {
       currentSession = null;
       passwordSetupPending = false;
       initResolved = true;
@@ -372,16 +372,29 @@ export async function initAuth(options = {}) {
  * @param {string} password
  */
 export async function signInWithEmail(email, password) {
-  if (!supabase) {
+  if (!isSupabaseReady() || !supabase) {
+    const initReason = getSupabaseInitError();
+    console.error("[Auth] Nelze provést přihlášení – Supabase klient není inicializován.", initReason || "");
     return {
       data: null,
-      error: { message: "Přihlašovací služba není v offline režimu dostupná." }
+      error: {
+        code: "client_unavailable",
+        status: 0,
+        message: "Přihlašovací službu se nepodařilo načíst (offline režim nebo blokovaný skript)."
+      }
     };
   }
   const { data, error } = await supabase.auth.signInWithPassword({
     email: String(email || "").trim(),
     password: String(password || "")
   });
+  if (error) {
+    console.error("[Auth] Chyba přihlášení (signInWithPassword):", {
+      status: error.status ?? null,
+      code: error.code ?? null,
+      message: error.message ?? String(error)
+    }, error);
+  }
   if (!error && data?.session) {
     currentSession = data.session;
     passwordSetupPending = false;
@@ -396,15 +409,28 @@ export async function signInWithEmail(email, password) {
  * @param {string} newPassword
  */
 export async function updatePassword(newPassword) {
-  if (!supabase) {
+  if (!isSupabaseReady() || !supabase) {
+    const initReason = getSupabaseInitError();
+    console.error("[Auth] Nelze změnit heslo – Supabase klient není inicializován.", initReason || "");
     return {
       data: null,
-      error: { message: "Služba pro změnu hesla není v offline režimu dostupná." }
+      error: {
+        code: "client_unavailable",
+        status: 0,
+        message: "Službu pro změnu hesla se nepodařilo načíst (offline režim nebo blokovaný skript)."
+      }
     };
   }
   const { data, error } = await supabase.auth.updateUser({
     password: String(newPassword || "")
   });
+  if (error) {
+    console.error("[Auth] Chyba při změně hesla (updateUser):", {
+      status: error.status ?? null,
+      code: error.code ?? null,
+      message: error.message ?? String(error)
+    }, error);
+  }
   if (!error) {
     passwordSetupPending = false;
     if (data?.user && currentSession) {
@@ -430,7 +456,7 @@ export async function signOut() {
 
   // 1. Odeslat čekající postup a záložky do cloudu, dokud je token platný (s krátkým timeoutem)
   try {
-    const { supabaseSync } = await import("./supabase-sync.js?v=2.9.11");
+    const { supabaseSync } = await import("./supabase-sync.js?v=2.9.15");
     if (supabaseSync) {
       if (typeof supabaseSync.flushPendingProgress === "function") {
         await Promise.race([
@@ -445,7 +471,7 @@ export async function signOut() {
     }
   } catch (_) {}
 
-  if (!supabase) {
+  if (!isSupabaseReady() || !supabase) {
     currentSession = null;
     try { await storage.clearUserLocalData(); } catch (_) {}
     try {
@@ -515,7 +541,7 @@ export function getAccessToken() {
  * @returns {Promise<{ used_bytes: number, max_bytes: number, is_admin: boolean } | null>}
  */
 export async function fetchQuotaStatus() {
-  if (!supabase || !currentSession?.user) return null;
+  if (!isSupabaseReady() || !supabase || !currentSession?.user) return null;
   if (typeof navigator !== "undefined" && !navigator.onLine) return null;
 
   try {
@@ -551,18 +577,35 @@ export function translateAuthError(err, context = "login") {
 
   const rawMsg = String(err.errorDescription || err.message || err.msg || err || "").toLowerCase();
   const code = String(err.errorCode || err.code || "").toLowerCase();
+  const name = String(err.name || "").toLowerCase();
   const status = Number(err.status || 0);
 
+  if (
+    code === "client_unavailable" ||
+    rawMsg.includes("nepodařilo načíst") ||
+    rawMsg.includes("klient není inicializován") ||
+    rawMsg.includes("createclient")
+  ) {
+    return context === "password"
+      ? "Službu pro změnu hesla se nepodařilo načíst (offline režim nebo blokovaný skript). Zkontrolujte připojení nebo obnovte stránku."
+      : "Přihlašovací službu se nepodařilo načíst (offline režim nebo blokovaný skript). Zkontrolujte připojení nebo obnovte stránku.";
+  }
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return "Zařízení je offline. Připojte se prosím k internetu.";
   }
-  if (rawMsg.includes("failed to fetch") || rawMsg.includes("networkerror") || rawMsg.includes("fetch")) {
+  if (
+    name === "authretryablefetcherror" ||
+    rawMsg.includes("failed to fetch") ||
+    rawMsg.includes("networkerror") ||
+    rawMsg.includes("load failed") ||
+    rawMsg.includes("fetch")
+  ) {
     return "Nepodařilo se připojit k serveru. Zkontrolujte připojení k internetu.";
   }
   if (code === "otp_expired" || rawMsg.includes("expired") || rawMsg.includes("invalid or has expired")) {
     return "Platnost pozvánky nebo odkazu vypršela. Požádejte správce o nové pozvání.";
   }
-  if (code === "invalid_credentials" || rawMsg.includes("invalid login credentials")) {
+  if (code === "invalid_credentials" || code === "invalid_grant" || rawMsg.includes("invalid login credentials")) {
     return "Nesprávný e-mail nebo heslo.";
   }
   if (code === "email_not_confirmed" || rawMsg.includes("email not confirmed")) {
