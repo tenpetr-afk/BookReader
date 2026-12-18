@@ -1967,6 +1967,8 @@ export class StorageManager {
         wordTracking: false, // Sledování jednotlivých slov
         color: "amber", // amber, cyan, emerald, lavender, slate
         dimOpacity: 0.65,
+        lineIntensity: 40, // 0..100 %
+        wordIntensity: 55, // 10..100 %
         followMode: "mouse" // mouse, keyboard, trackpad
       }
     };
@@ -1980,6 +1982,10 @@ export class StorageManager {
           ...parsed,
           ruler: { ...defaults.ruler, ...(parsed.ruler || {}) }
         };
+        const rawLineInt = Number(merged.ruler.lineIntensity);
+        merged.ruler.lineIntensity = Number.isFinite(rawLineInt) ? Math.max(0, Math.min(100, Math.round(rawLineInt))) : 40;
+        const rawWordInt = Number(merged.ruler.wordIntensity);
+        merged.ruler.wordIntensity = Number.isFinite(rawWordInt) ? Math.max(10, Math.min(100, Math.round(rawWordInt))) : 55;
         const rawMargin = parsed.marginPercent ?? 8;
         merged.marginPercent = Number.isFinite(Number(rawMargin)) ? Math.max(2, Number(rawMargin)) : 8;
         merged.columnsMode = parsed.columnsMode ?? "auto";

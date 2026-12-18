@@ -383,6 +383,28 @@
               </div>
             </div>
 
+            <!-- Intenzita zvýraznění řádku -->
+            <div class="popover-section" id="popover-ruler-line-intensity-section">
+              <div class="popover-row-between">
+                <span class="popover-section-label">Intenzita řádku</span>
+                <span id="popover-val-ruler-line-intensity" class="popover-val-badge">40%</span>
+              </div>
+              <div class="popover-slider-wrapper">
+                <input type="range" id="popover-slider-ruler-line-intensity" class="slider-input" min="0" max="100" step="1" value="40">
+              </div>
+            </div>
+
+            <!-- Intenzita zvýraznění slov -->
+            <div class="popover-section is-hidden" id="popover-ruler-word-intensity-section">
+              <div class="popover-row-between">
+                <span class="popover-section-label">Intenzita slov</span>
+                <span id="popover-val-ruler-word-intensity" class="popover-val-badge">55%</span>
+              </div>
+              <div class="popover-slider-wrapper">
+                <input type="range" id="popover-slider-ruler-word-intensity" class="slider-input" min="10" max="100" step="1" value="55">
+              </div>
+            </div>
+
             <!-- Intenzita ztmavení okolí -->
             <div class="popover-section" id="popover-ruler-opacity-section">
               <div class="popover-row-between">
@@ -801,6 +823,22 @@
               <button type="button" class="segment-btn active" data-ruler-mode-type="line">Řádky</button>
               <button type="button" class="segment-btn" data-ruler-mode-type="word">Slova</button>
             </div>
+          </div>
+
+          <div class="slider-setting" id="drawer-ruler-line-intensity-section">
+            <div class="slider-label">
+              <span>Intenzita zvýraznění řádku</span>
+              <span id="val-ruler-line-intensity">40%</span>
+            </div>
+            <input type="range" id="slider-ruler-line-intensity" class="slider-input" min="0" max="100" step="1" value="40" />
+          </div>
+
+          <div class="slider-setting is-hidden" id="drawer-ruler-word-intensity-section">
+            <div class="slider-label">
+              <span>Intenzita zvýraznění slov</span>
+              <span id="val-ruler-word-intensity">55%</span>
+            </div>
+            <input type="range" id="slider-ruler-word-intensity" class="slider-input" min="10" max="100" step="1" value="55" />
           </div>
 
           <div class="slider-setting" id="drawer-ruler-opacity-section">

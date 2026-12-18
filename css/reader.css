@@ -1388,6 +1388,7 @@ body.show-footer-bar .paged-viewport {
 
 /* Pravítko a ovladače jsou viditelné VÝHRADNĚ při čtení knihy (nikdy v knihovně) */
 body:not(.in-reader-view):not(.ruler-active) .reading-ruler,
+body:not(.in-reader-view):not(.ruler-active) .reading-ruler-line-backdrop,
 body:not(.in-reader-view):not(.ruler-active) .ruler-mask,
 body:not(.in-reader-view):not(.ruler-active) .ruler-floating-controls {
   display: none !important;
@@ -1423,7 +1424,52 @@ body:not(.in-reader-view):not(.ruler-active) .ruler-floating-controls {
 }
 
 
-/* Režim sledování jednotlivých slov – přesné ohraničení slova s plynulým dozníváním dopředu (do ztracena) */
+/* Jemný celořádkový podklad pod zvýrazněním slov v režimu Zvýrazňovač + Sledování slov */
+.reading-ruler-line-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto !important;
+  max-width: 100%;
+  max-height: none !important;
+  z-index: 14 !important;
+  border-radius: 6px;
+  border: none !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+  pointer-events: none !important;
+  display: none;
+  will-change: transform;
+  contain: paint;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.reading-ruler-line-backdrop.is-visible {
+  display: block !important;
+  opacity: 1 !important;
+  z-index: 14 !important;
+  pointer-events: none !important;
+}
+
+.reading-ruler-line-backdrop.is-hidden {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.reading-ruler-line-backdrop.is-snapped {
+  transition: transform 0.08s cubic-bezier(0.2, 0.8, 0.35, 1), height 0.12s ease-out, background-color 0.2s ease;
+}
+
+.reading-ruler-line-backdrop.color-amber { --ruler-glow-rgb: 245, 158, 11; background: rgba(245, 158, 11, var(--ruler-line-backdrop-alpha, 0.09)) !important; }
+.reading-ruler-line-backdrop.color-cyan { --ruler-glow-rgb: 6, 182, 212; background: rgba(6, 182, 212, var(--ruler-line-backdrop-alpha, 0.09)) !important; }
+.reading-ruler-line-backdrop.color-emerald { --ruler-glow-rgb: 16, 185, 129; background: rgba(16, 185, 129, var(--ruler-line-backdrop-alpha, 0.09)) !important; }
+.reading-ruler-line-backdrop.color-lavender { --ruler-glow-rgb: 168, 85, 247; background: rgba(168, 85, 247, var(--ruler-line-backdrop-alpha, 0.09)) !important; }
+.reading-ruler-line-backdrop.color-slate { --ruler-glow-rgb: 100, 116, 139; background: rgba(100, 116, 139, var(--ruler-line-backdrop-alpha, 0.11)) !important; }
+
+/* Režim sledování jednotlivých slov – přesné ohraničení slova s plynulým rozmazáním zleva i dozníváním dopředu */
 .reading-ruler.word-tracking-mode {
   top: 0;
   left: 0;
@@ -1454,30 +1500,44 @@ body:not(.in-reader-view):not(.ruler-active) .ruler-floating-controls {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -16px;
+  left: calc(-1 * var(--word-left-fade, 56px));
   right: 0;
   pointer-events: none;
   border-radius: 0;
   background: linear-gradient(
     to right,
     rgba(var(--ruler-glow-rgb, 6, 182, 212), 0) 0px,
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.12) 8px,
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.28) 16px,
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.28) calc(16px + (100% - 16px) * var(--word-solid-factor, 0.33)),
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.14) calc(16px + (100% - 16px) * (var(--word-solid-factor, 0.33) + (1 - var(--word-solid-factor, 0.33)) * 0.5)),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-0, 0.02)) calc(var(--word-left-fade, 56px) * 0.25),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-1, 0.075)) calc(var(--word-left-fade, 56px) * 0.50),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-2, 0.16)) calc(var(--word-left-fade, 56px) * 0.75),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-peak, 0.22)) var(--word-left-fade, 56px),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-peak, 0.22)) calc(var(--word-left-fade, 56px) + (100% - var(--word-left-fade, 56px)) * var(--word-solid-factor, 0.33)),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-r1, 0.17)) calc(var(--word-left-fade, 56px) + (100% - var(--word-left-fade, 56px)) * (var(--word-solid-factor, 0.33) + (1 - var(--word-solid-factor, 0.33)) * 0.25)),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-r2, 0.10)) calc(var(--word-left-fade, 56px) + (100% - var(--word-left-fade, 56px)) * (var(--word-solid-factor, 0.33) + (1 - var(--word-solid-factor, 0.33)) * 0.50)),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-r3, 0.035)) calc(var(--word-left-fade, 56px) + (100% - var(--word-left-fade, 56px)) * (var(--word-solid-factor, 0.33) + (1 - var(--word-solid-factor, 0.33)) * 0.75)),
     rgba(var(--ruler-glow-rgb, 6, 182, 212), 0) 100%
   ) !important;
 }
 
+.reading-ruler.mode-highlight.word-tracking-mode.at-line-start:not(.is-media-focus)::before {
+  border-radius: 6px 0 0 6px;
+}
+
 .reading-ruler.mode-highlight.word-tracking-mode.no-preview:not(.is-media-focus)::before {
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 6px 6px 0;
   background: linear-gradient(
     to right,
     rgba(var(--ruler-glow-rgb, 6, 182, 212), 0) 0px,
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.12) 8px,
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.28) 16px,
-    rgba(var(--ruler-glow-rgb, 6, 182, 212), 0.28) 100%
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-0, 0.02)) calc(var(--word-left-fade, 56px) * 0.25),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-1, 0.075)) calc(var(--word-left-fade, 56px) * 0.50),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-2, 0.16)) calc(var(--word-left-fade, 56px) * 0.75),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-peak, 0.22)) var(--word-left-fade, 56px),
+    rgba(var(--ruler-glow-rgb, 6, 182, 212), var(--ruler-word-a-peak, 0.22)) 100%
   ) !important;
+}
+
+.reading-ruler.mode-highlight.word-tracking-mode.no-preview.at-line-start:not(.is-media-focus)::before {
+  border-radius: 6px;
 }
 
 .reading-ruler.mode-highlight.word-tracking-mode.color-amber { --ruler-glow-rgb: 245, 158, 11; }
@@ -1525,7 +1585,9 @@ body:not(.in-reader-view):not(.ruler-active) .ruler-floating-controls {
 
 /* V režimu sledování myši a virtuálního trackpadu zakázat přechody pro okamžité 1:1 sledování bez zpoždění a zadrhávání */
 body.ruler-mouse-follow-active .reading-ruler,
-body.ruler-trackpad-active .reading-ruler {
+body.ruler-mouse-follow-active .reading-ruler-line-backdrop,
+body.ruler-trackpad-active .reading-ruler,
+body.ruler-trackpad-active .reading-ruler-line-backdrop {
   transition: none !important;
 }
 body.ruler-mouse-follow-active .reading-ruler.word-tracking-mode,
@@ -1576,6 +1638,10 @@ body.mode-vertical .reading-ruler,
 body[data-reading-mode="vertical"] .reading-ruler,
 html.mode-vertical .reading-ruler,
 body.ruler-vertical-mode .reading-ruler,
+body.mode-vertical .reading-ruler-line-backdrop,
+body[data-reading-mode="vertical"] .reading-ruler-line-backdrop,
+html.mode-vertical .reading-ruler-line-backdrop,
+body.ruler-vertical-mode .reading-ruler-line-backdrop,
 body.mode-vertical .ruler-mask,
 body[data-reading-mode="vertical"] .ruler-mask,
 html.mode-vertical .ruler-mask,
@@ -1597,7 +1663,8 @@ body.ruler-vertical-mode .ruler-focused-image {
 }
 
 /* Okamžité skrytí zvýrazňovací pásky během přechodu mezi stranami pro zamezení desynchronizace (pouze páska, nikdy masky v focus módu) */
-.reading-ruler.is-page-transitioning:not(.mode-focus) {
+.reading-ruler.is-page-transitioning:not(.mode-focus),
+.reading-ruler-line-backdrop.is-page-transitioning {
   opacity: 0 !important;
   visibility: hidden !important;
   display: none !important;
@@ -1621,27 +1688,27 @@ body.ruler-vertical-mode .ruler-focused-image {
 .reading-ruler.color-slate { --ruler-glow-rgb: 100, 116, 139; }
 
 .reading-ruler.mode-highlight:not(.word-tracking-mode).color-amber {
-  background: rgba(245, 158, 11, 0.22) !important;
+  background: rgba(245, 158, 11, var(--ruler-line-alpha, 0.22)) !important;
   box-shadow: none !important;
 }
 
 .reading-ruler.mode-highlight:not(.word-tracking-mode).color-cyan {
-  background: rgba(6, 182, 212, 0.22) !important;
+  background: rgba(6, 182, 212, var(--ruler-line-alpha, 0.22)) !important;
   box-shadow: none !important;
 }
 
 .reading-ruler.mode-highlight:not(.word-tracking-mode).color-emerald {
-  background: rgba(16, 185, 129, 0.22) !important;
+  background: rgba(16, 185, 129, var(--ruler-line-alpha, 0.22)) !important;
   box-shadow: none !important;
 }
 
 .reading-ruler.mode-highlight:not(.word-tracking-mode).color-lavender {
-  background: rgba(168, 85, 247, 0.22) !important;
+  background: rgba(168, 85, 247, var(--ruler-line-alpha, 0.22)) !important;
   box-shadow: none !important;
 }
 
 .reading-ruler.mode-highlight:not(.word-tracking-mode).color-slate {
-  background: rgba(100, 116, 139, 0.24) !important;
+  background: rgba(100, 116, 139, var(--ruler-line-alpha, 0.24)) !important;
   box-shadow: none !important;
 }
 

@@ -548,6 +548,10 @@ export class LuminaApp {
       valRulerHeight: document.getElementById("val-ruler-height"),
       sliderRulerOpacity: document.getElementById("slider-ruler-opacity"),
       valRulerOpacity: document.getElementById("val-ruler-opacity"),
+      sliderRulerLineIntensity: document.getElementById("slider-ruler-line-intensity"),
+      valRulerLineIntensity: document.getElementById("val-ruler-line-intensity"),
+      sliderRulerWordIntensity: document.getElementById("slider-ruler-word-intensity"),
+      valRulerWordIntensity: document.getElementById("val-ruler-word-intensity"),
       rulerFollowSelect: document.getElementById("ruler-follow-select"),
       rulerFollowButtons: document.querySelectorAll("[data-ruler-follow]"),
 
@@ -567,6 +571,10 @@ export class LuminaApp {
       popoverValRulerHeight: document.getElementById("popover-val-ruler-height"),
       popoverSliderRulerOpacity: document.getElementById("popover-slider-ruler-opacity"),
       popoverValRulerOpacity: document.getElementById("popover-val-ruler-opacity"),
+      popoverSliderRulerLineIntensity: document.getElementById("popover-slider-ruler-line-intensity"),
+      popoverValRulerLineIntensity: document.getElementById("popover-val-ruler-line-intensity"),
+      popoverSliderRulerWordIntensity: document.getElementById("popover-slider-ruler-word-intensity"),
+      popoverValRulerWordIntensity: document.getElementById("popover-val-ruler-word-intensity"),
       popoverRulerFollowSelect: document.getElementById("popover-ruler-follow-select"),
 
       // Sekce pravítka pro kontextovou viditelnost
@@ -579,8 +587,12 @@ export class LuminaApp {
       popoverModeSegmented: document.getElementById("popover-mode-segmented"),
       popoverRulerColorSection: document.getElementById("popover-ruler-color-section"),
       popoverRulerOpacitySection: document.getElementById("popover-ruler-opacity-section"),
+      popoverRulerLineIntensitySection: document.getElementById("popover-ruler-line-intensity-section"),
+      popoverRulerWordIntensitySection: document.getElementById("popover-ruler-word-intensity-section"),
       drawerRulerColorSection: document.getElementById("drawer-ruler-color-section"),
       drawerRulerOpacitySection: document.getElementById("drawer-ruler-opacity-section"),
+      drawerRulerLineIntensitySection: document.getElementById("drawer-ruler-line-intensity-section"),
+      drawerRulerWordIntensitySection: document.getElementById("drawer-ruler-word-intensity-section"),
 
       // Kalibrace pravítka pro PDF (popover & drawer)
       popoverPdfRulerSection: document.getElementById("popover-pdf-ruler-section"),
@@ -844,6 +856,8 @@ export class LuminaApp {
       tracker.setRulerState(this.ruler.enabled, rulerModeType);
     }
     this.ruler.setDimOpacity(this.settings.ruler.dimOpacity);
+    this.ruler.setLineIntensity(this.settings.ruler.lineIntensity ?? 40);
+    this.ruler.setWordIntensity(this.settings.ruler.wordIntensity ?? 55);
     this.ruler.setFollowMode(this.settings.ruler.followMode);
 
     this.updateRulerToggleButtonUI();
@@ -966,8 +980,12 @@ export class LuminaApp {
       "slider-word-spacing": "val-word-spacing",
       "slider-page-margin": "val-page-margin",
       "slider-ruler-opacity": "val-ruler-opacity",
+      "slider-ruler-line-intensity": "val-ruler-line-intensity",
+      "slider-ruler-word-intensity": "val-ruler-word-intensity",
       "slider-pdf-ruler-height": "val-pdf-ruler-height",
       "popover-slider-ruler-opacity": "popover-val-ruler-opacity",
+      "popover-slider-ruler-line-intensity": "popover-val-ruler-line-intensity",
+      "popover-slider-ruler-word-intensity": "popover-val-ruler-word-intensity",
       "popover-slider-pdf-height": "popover-val-pdf-height"
     };
 
@@ -1044,6 +1062,10 @@ export class LuminaApp {
         case "slider-page-margin":
         case "slider-ruler-opacity":
         case "popover-slider-ruler-opacity":
+        case "slider-ruler-line-intensity":
+        case "popover-slider-ruler-line-intensity":
+        case "slider-ruler-word-intensity":
+        case "popover-slider-ruler-word-intensity":
           return `${Math.round(num)}%`;
         case "slider-pdf-ruler-height":
         case "popover-slider-pdf-height":
@@ -1246,6 +1268,16 @@ export class LuminaApp {
       this.dom.sliderRulerOpacity.value = Math.round(s.ruler.dimOpacity * 100);
       if (this.dom.valRulerOpacity) this.dom.valRulerOpacity.textContent = `${Math.round(s.ruler.dimOpacity * 100)}%`;
     }
+    const lineIntensityVal = Number.isFinite(Number(s.ruler?.lineIntensity)) ? Math.max(0, Math.min(100, Math.round(Number(s.ruler.lineIntensity)))) : 40;
+    const wordIntensityVal = Number.isFinite(Number(s.ruler?.wordIntensity)) ? Math.max(10, Math.min(100, Math.round(Number(s.ruler.wordIntensity)))) : 55;
+    if (this.dom.sliderRulerLineIntensity) {
+      this.dom.sliderRulerLineIntensity.value = lineIntensityVal;
+      if (this.dom.valRulerLineIntensity) this.dom.valRulerLineIntensity.textContent = `${lineIntensityVal}%`;
+    }
+    if (this.dom.sliderRulerWordIntensity) {
+      this.dom.sliderRulerWordIntensity.value = wordIntensityVal;
+      if (this.dom.valRulerWordIntensity) this.dom.valRulerWordIntensity.textContent = `${wordIntensityVal}%`;
+    }
     if (!s.ruler) s.ruler = {};
     if (!["mouse", "keyboard", "trackpad"].includes(s.ruler.followMode)) {
       s.ruler.followMode = "mouse";
@@ -1373,6 +1405,14 @@ export class LuminaApp {
     if (this.dom.popoverSliderRulerOpacity) {
       this.dom.popoverSliderRulerOpacity.value = Math.round(s.ruler.dimOpacity * 100);
       if (this.dom.popoverValRulerOpacity) this.dom.popoverValRulerOpacity.textContent = `${Math.round(s.ruler.dimOpacity * 100)}%`;
+    }
+    if (this.dom.popoverSliderRulerLineIntensity) {
+      this.dom.popoverSliderRulerLineIntensity.value = lineIntensityVal;
+      if (this.dom.popoverValRulerLineIntensity) this.dom.popoverValRulerLineIntensity.textContent = `${lineIntensityVal}%`;
+    }
+    if (this.dom.popoverSliderRulerWordIntensity) {
+      this.dom.popoverSliderRulerWordIntensity.value = wordIntensityVal;
+      if (this.dom.popoverValRulerWordIntensity) this.dom.popoverValRulerWordIntensity.textContent = `${wordIntensityVal}%`;
     }
     if (this.dom.popoverRulerFollowSelect) {
       this.dom.popoverRulerFollowSelect.value = s.ruler.followMode;
@@ -3046,12 +3086,67 @@ export class LuminaApp {
         const val = parseInt(e.target.value, 10);
         this.settings.ruler.dimOpacity = val / 100;
         this.ruler.setDimOpacity(this.settings.ruler.dimOpacity);
-        if (this.dom.sliderRulerOpacity) this.dom.sliderRulerOpacity.value = val;
+        if (this.dom.sliderRulerOpacity) {
+          this.dom.sliderRulerOpacity.value = val;
+          this.updateRangeFill?.(this.dom.sliderRulerOpacity);
+        }
         if (this.dom.valRulerOpacity) this.dom.valRulerOpacity.textContent = `${val}%`;
         if (this.dom.popoverValRulerOpacity) this.dom.popoverValRulerOpacity.textContent = `${val}%`;
         storage.saveSettings(this.settings);
       });
     }
+
+    const bindIntensitySliders = (popoverSlider, popoverValEl, drawerSlider, drawerValEl, key, setter) => {
+      const applyVal = (raw) => {
+        const val = parseInt(raw, 10);
+        if (!Number.isFinite(val)) return;
+        if (!this.settings.ruler) this.settings.ruler = {};
+        this.settings.ruler[key] = val;
+        if (this.ruler && typeof this.ruler[setter] === "function") {
+          this.ruler[setter](val);
+        }
+        if (popoverSlider) {
+          popoverSlider.value = val;
+          this.updateRangeFill?.(popoverSlider);
+        }
+        if (drawerSlider) {
+          drawerSlider.value = val;
+          this.updateRangeFill?.(drawerSlider);
+        }
+        if (popoverValEl) popoverValEl.textContent = `${val}%`;
+        if (drawerValEl) drawerValEl.textContent = `${val}%`;
+        storage.saveSettings(this.settings);
+      };
+      if (popoverSlider) {
+        popoverSlider.addEventListener("input", (e) => {
+          e.stopPropagation();
+          applyVal(e.target.value);
+        });
+      }
+      if (drawerSlider) {
+        drawerSlider.addEventListener("input", (e) => {
+          applyVal(e.target.value);
+        });
+      }
+    };
+
+    bindIntensitySliders(
+      this.dom.popoverSliderRulerLineIntensity,
+      this.dom.popoverValRulerLineIntensity,
+      this.dom.sliderRulerLineIntensity,
+      this.dom.valRulerLineIntensity,
+      "lineIntensity",
+      "setLineIntensity"
+    );
+
+    bindIntensitySliders(
+      this.dom.popoverSliderRulerWordIntensity,
+      this.dom.popoverValRulerWordIntensity,
+      this.dom.sliderRulerWordIntensity,
+      this.dom.valRulerWordIntensity,
+      "wordIntensity",
+      "setWordIntensity"
+    );
 
     // Popover rozšířené nastavení: Způsob pohybu
     if (this.dom.popoverRulerFollowSelect) {
@@ -4293,6 +4388,11 @@ export class LuminaApp {
     }
 
     this.updateRulerToggleButtonUI();
+    this.updateRulerSettingsVisibility(
+      this.settings.ruler?.style || this.settings.ruler?.mode,
+      this.settings.ruler?.focusMode,
+      this.isPdfMode
+    );
     storage.saveSettings(this.settings);
 
     // 2. Aktivace režimu v pravítku a trackeru
@@ -4607,6 +4707,26 @@ export class LuminaApp {
 
     if (this.dom.sliderRulerOpacity) this.dom.sliderRulerOpacity.disabled = hideOpacity;
     if (this.dom.popoverSliderRulerOpacity) this.dom.popoverSliderRulerOpacity.disabled = hideOpacity;
+
+    // 2b. Intenzita zvýraznění řádku a slov: viditelné pro styl "highlight" (Zvýrazňovač)
+    const curRulerModeForIntensity = this.settings?.ruler?.rulerModeType || (this.settings?.ruler?.wordTracking ? "word" : "line");
+    const isHighlightStyle = activeStyle === "highlight";
+    const hideLineIntensity = !isHighlightStyle;
+    const hideWordIntensity = !isHighlightStyle || isImageOnly || curRulerModeForIntensity !== "word";
+
+    const popoverLineIntensity = this.dom.popoverRulerLineIntensitySection || document.getElementById("popover-ruler-line-intensity-section");
+    if (popoverLineIntensity) popoverLineIntensity.classList.toggle("is-hidden", hideLineIntensity);
+    const drawerLineIntensity = this.dom.drawerRulerLineIntensitySection || document.getElementById("drawer-ruler-line-intensity-section");
+    if (drawerLineIntensity) drawerLineIntensity.classList.toggle("is-hidden", hideLineIntensity);
+    if (this.dom.sliderRulerLineIntensity) this.dom.sliderRulerLineIntensity.disabled = hideLineIntensity;
+    if (this.dom.popoverSliderRulerLineIntensity) this.dom.popoverSliderRulerLineIntensity.disabled = hideLineIntensity;
+
+    const popoverWordIntensity = this.dom.popoverRulerWordIntensitySection || document.getElementById("popover-ruler-word-intensity-section");
+    if (popoverWordIntensity) popoverWordIntensity.classList.toggle("is-hidden", hideWordIntensity);
+    const drawerWordIntensity = this.dom.drawerRulerWordIntensitySection || document.getElementById("drawer-ruler-word-intensity-section");
+    if (drawerWordIntensity) drawerWordIntensity.classList.toggle("is-hidden", hideWordIntensity);
+    if (this.dom.sliderRulerWordIntensity) this.dom.sliderRulerWordIntensity.disabled = hideWordIntensity;
+    if (this.dom.popoverSliderRulerWordIntensity) this.dom.popoverSliderRulerWordIntensity.disabled = hideWordIntensity;
 
     // 3. PDF height & auto-height section: skryto pro režim bottom-cover nebo mimo PDF dokument
     const hidePdfHeight = !activePdf || activeStyle === "bottom-cover";
