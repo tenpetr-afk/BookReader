@@ -1269,7 +1269,7 @@ export class LuminaApp {
       if (this.dom.valRulerOpacity) this.dom.valRulerOpacity.textContent = `${Math.round(s.ruler.dimOpacity * 100)}%`;
     }
     const lineIntensityVal = Number.isFinite(Number(s.ruler?.lineIntensity)) ? Math.max(0, Math.min(100, Math.round(Number(s.ruler.lineIntensity)))) : 40;
-    const wordIntensityVal = Number.isFinite(Number(s.ruler?.wordIntensity)) ? Math.max(10, Math.min(100, Math.round(Number(s.ruler.wordIntensity)))) : 55;
+    const wordIntensityVal = Number.isFinite(Number(s.ruler?.wordIntensity)) ? Math.max(0, Math.min(100, Math.round(Number(s.ruler.wordIntensity)))) : 55;
     if (this.dom.sliderRulerLineIntensity) {
       this.dom.sliderRulerLineIntensity.value = lineIntensityVal;
       if (this.dom.valRulerLineIntensity) this.dom.valRulerLineIntensity.textContent = `${lineIntensityVal}%`;

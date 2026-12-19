@@ -95,7 +95,7 @@ export class ReadingRuler {
     this.color = "amber"; // amber | cyan | emerald | lavender | slate
     this.dimOpacity = 0.65;
     this.lineIntensity = 40; // 0..100 %
-    this.wordIntensity = 55; // 10..100 %
+    this.wordIntensity = 55; // 0..100 %
     this.followMode = "mouse"; // "mouse" | "keyboard" | "trackpad"
 
     // Geometrické ohraničení aktivní čtecí zóny pro řízení viditelnosti kurzoru myši
@@ -1404,7 +1404,7 @@ export class ReadingRuler {
   _applyHighlightIntensityVars() {
     const isSlate = this.color === "slate";
     const linePct = Number.isFinite(this.lineIntensity) ? Math.max(0, Math.min(100, this.lineIntensity)) : 40;
-    const wordPct = Number.isFinite(this.wordIntensity) ? Math.max(10, Math.min(100, this.wordIntensity)) : 55;
+    const wordPct = Number.isFinite(this.wordIntensity) ? Math.max(0, Math.min(100, this.wordIntensity)) : 55;
 
     const baseLineAlpha = isSlate ? 0.24 : 0.22;
     const maxLineAlpha = isSlate ? 0.74 : 0.68;
@@ -1426,7 +1426,7 @@ export class ReadingRuler {
 
     const lineAlpha = +(Math.max(0, Math.min(0.80, lineAlphaRaw))).toFixed(4);
     const backdropAlpha = +(Math.max(0, Math.min(0.65, backdropAlphaRaw))).toFixed(4);
-    const wordPeak = +(Math.max(0.02, Math.min(0.65, wordPeakRaw))).toFixed(4);
+    const wordPeak = +(Math.max(0, Math.min(0.65, wordPeakRaw))).toFixed(4);
 
     for (const el of [this.lineBackdropEl, this.secondaryLineBackdropEl]) {
       if (!el) continue;
@@ -14113,7 +14113,7 @@ export class ReadingRuler {
 
   setWordIntensity(pct) {
     const num = parseFloat(pct);
-    this.wordIntensity = Number.isFinite(num) ? Math.max(10, Math.min(100, Math.round(num))) : 55;
+    this.wordIntensity = Number.isFinite(num) ? Math.max(0, Math.min(100, Math.round(num))) : 55;
     this._applyHighlightIntensityVars();
   }
 
